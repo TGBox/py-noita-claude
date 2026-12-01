@@ -634,8 +634,10 @@ NOITA_BLOCKS: tuple[Block, ...] = (
     ),
     Block(
         "atombombe", "Atombombe (L1)", Category.FORM, mana=200, cast_delay=1.2, uses=1,
-        description_de="Genau eine. Lauf.",
-        damage=80, speed=260, gravity=140, lifetime=4.0, blast=56, splash=10,
+        description_de="Genau eine. Reißt einen Krater größer als der Bildschirm und setzt alles "
+        "in Brand. Lauf.",
+        damage=150, speed=260, gravity=140, lifetime=4.0, blast=110, splash=12,
+        default_material="fire",
     ),
     Block(
         "feuerbolzen", "Feuerbolzen (L25)", Category.FORM, mana=50, cast_delay=0.4, uses=25,
