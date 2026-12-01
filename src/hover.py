@@ -40,10 +40,10 @@ Color = tuple[int, int, int]
 
 KIND_DE = {SOLID: "Fest", POWDER: "Pulver", LIQUID: "Flüssigkeit", GAS: "Gas", FLAME: "Glut"}
 CATEGORY_DE = {
-    Category.FORM: "Drüse (Geschoss)",
-    Category.MODIFIER: "Mutation (verändert die nächste Drüse)",
-    Category.TRIGGER: "Nerv (löst die nächste Gruppe aus)",
-    Category.PAYLOAD: "Sekret (Füllung der Drüse)",
+    Category.FORM: "Geschoss (was fliegt)",
+    Category.MODIFIER: "Aufsatz (verändert das nächste Geschoss)",
+    Category.TRIGGER: "Zünder (setzt die nächste Gruppe frei)",
+    Category.PAYLOAD: "Füllung (Material, das das Geschoss bringt)",
 }
 CREATURE_INFO_DE: dict[str, str] = {
     "made": "Kriecht heran, springt und beißt.",

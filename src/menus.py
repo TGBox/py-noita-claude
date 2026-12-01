@@ -21,10 +21,10 @@ from src.records import BOSS_PEARLS, Records
 from src.spells import BLOCKS, Category
 
 CATEGORY_DE = {
-    Category.FORM: "Drüse",
-    Category.MODIFIER: "Mutation",
-    Category.TRIGGER: "Nerv",
-    Category.PAYLOAD: "Sekret",
+    Category.FORM: "Geschoss",
+    Category.MODIFIER: "Aufsatz",
+    Category.TRIGGER: "Zünder",
+    Category.PAYLOAD: "Füllung",
 }
 UNKNOWN = "???"
 CODEX_COLUMNS = 5
