@@ -926,9 +926,9 @@ class Run:
                 raise ValueError("depth out of range")
             wands = []
             for entry in data["wands"]:
-                spec = WandSpec(**{**entry["spec"], "blocks": tuple(entry["spec"]["blocks"])})
-                if any(key not in CATALOG for key in spec.blocks):
-                    raise ValueError("unknown block in a saved wand")
+                # unknown blocks (e.g. deleted Classic spells) drop out instead of breaking
+                blocks = tuple(key for key in entry["spec"]["blocks"] if key in CATALOG)
+                spec = WandSpec(**{**entry["spec"], "blocks": blocks})
                 wands.append((spec, [key if key in CATALOG else None for key in entry["slots"]]))
             bag = [key if key in CATALOG else None for key in data["bag"]]
             perks = {key for key in data["perks"] if key in PERK_BY_KEY}
