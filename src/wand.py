@@ -58,23 +58,23 @@ class Shot:
 
 PRESETS: tuple[WandSpec, ...] = (
     WandSpec(
-        "Funkendrüse",
+        "Cloitas Funkenpistole",
         ("beschleunigung", "funke", "funke", "funke"),
         mana_max=120, mana_regen=60, cast_delay=0.08, recharge=0.35,
     ),
     WandSpec(
-        "Gallenwerfer",
-        ("sekret_talg", "gallenblase", "sekret_feuer", "klumpen"),
+        "Der Matschwerfer",
+        ("fuellung_wasser", "gallenblase", "sekret_feuer", "klumpen"),
         mana_max=200, mana_regen=50, cast_delay=0.2, recharge=0.6,
     ),
     WandSpec(
-        "Nervennadel",
+        "Die Nadelapparatur",
         ("nerv_aufprall", "nadel", "doppel", "sekret_saeure", "klumpen", "sekret_saeure", "klumpen"),
         mana_max=200, mana_regen=45, cast_delay=0.15, recharge=0.8,
     ),
     WandSpec(
-        "Sporenschleuder",
-        ("zielsuche", "nerv_zeit", "funke", "doppel", "sekret_sporen", "klumpen", "sekret_feuer", "funke"),
+        "Die Dampfschleuder",
+        ("zielsuche", "nerv_zeit", "funke", "doppel", "fuellung_dampf", "klumpen", "sekret_feuer", "funke"),
         mana_max=250, mana_regen=55, cast_delay=0.25, recharge=1.0,
     ),
 )  # fmt: skip
