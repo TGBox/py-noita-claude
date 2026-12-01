@@ -889,10 +889,11 @@ KEPT_PAYLOADS = {
 
 def test_a29_retired_organic_payloads() -> None:
     from src.loot import random_block
-    from src.spells import BLOCKS, Category, blocks_of_tier
+    from src.spells import BLOCKS, CATALOG, Category, blocks_of_tier
 
+    # Since card W10 the Classic payloads are gone entirely (not just retired).
     for key in RETIRED_PAYLOADS:
-        assert BLOCKS[key].retired is True
+        assert key not in CATALOG
     for key, name in KEPT_PAYLOADS.items():
         assert BLOCKS[key].retired is False and BLOCKS[key].name_de == name
     tiered = {key for tier in (1, 2, 3) for key in blocks_of_tier(tier)}

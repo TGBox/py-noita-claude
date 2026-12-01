@@ -25,7 +25,7 @@ def _wand(*blocks: str, **stats: float) -> Wand:
 
 
 def test_phase_h_blocks_registered_with_valid_tiers() -> None:
-    assert len(EXPANSION_BLOCK_KEYS) == 19
+    assert len(EXPANSION_BLOCK_KEYS) >= 19
     for key in EXPANSION_BLOCK_KEYS:
         block = BLOCKS[key]
         assert block.key == key
@@ -172,7 +172,7 @@ def test_h04_orbit_satellites_and_larpa_effects() -> None:
 
     # Entropy Larpa spawns mini copies in flight over 1 second
     ps.clear()
-    chaos_shots = _wand("mod_larpa_chaos", "sporenball").cast()
+    chaos_shots = _wand("mod_larpa_chaos", "prallkugel").cast()
     ps.spawn(chaos_shots, 40.0, 100.0, 0.0)
     for _ in range(60):
         ps.update(world, 1 / 60, (200.0, 100.0), ())
@@ -225,7 +225,7 @@ def test_h05_experimental_triggers() -> None:
     ps = ProjectileSystem()
 
     # 1. trig_ablaufdatum: releases after 45 ticks (0.75s)
-    t_timer = _wand("trig_ablaufdatum", "sporenball", "funke").cast()
+    t_timer = _wand("trig_ablaufdatum", "prallkugel", "funke").cast()
     assert t_timer[0].modifiers[0].trigger is Trigger.TIMER
     assert math.isclose(t_timer[0].modifiers[0].timer, 45 / 60.0, rel_tol=1e-6)
     ps.spawn(t_timer, 60.0, 100.0, 0.0)

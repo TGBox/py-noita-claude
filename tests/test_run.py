@@ -427,9 +427,7 @@ class TestSaveAndContinue(unittest.TestCase):
         for broken in ({}, {**good, "version": 0}, {**good, "depth_index": 9}, {**good, "wands": [{"spec": {}}]}):
             with self.assertRaises(ValueError):
                 Run(1).restore(broken)
-        wands = [{**good["wands"][0], "spec": {**good["wands"][0]["spec"], "blocks": ["gibtsnicht"]}}]
-        with self.assertRaises(ValueError):
-            Run(1).restore({**good, "wands": wands})
+        # Unknown blocks in saved wands are skipped since card W06 (tests/spec/test_phase_w.py).
 
     def test_discoveries(self) -> None:
         run = Run(5)

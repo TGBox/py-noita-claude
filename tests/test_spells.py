@@ -151,7 +151,6 @@ class TestDeck(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(len(w.cast()), 1)
             w.cooldown = w.recharge_left = 0.0
-        self.assertTrue(CATALOG["eitergeschoss"].retired and CATALOG["kern_saeure"].retired)
         self.assertFalse(CATALOG["knochengeschoss"].retired or CATALOG["glutbombe"].retired)
 
     def test_unaffordable_blocks_are_skipped(self) -> None:
@@ -235,7 +234,7 @@ class TestCharges(unittest.TestCase):
 
 class TestFamilies(unittest.TestCase):
     def test_noita_sized_pool(self) -> None:
-        self.assertGreaterEqual(len(BLOCKS), 400)
+        self.assertGreaterEqual(len(BLOCKS), 200)  # Classic families removed (Phase W)
         names = [b.name_de for b in BLOCKS]
         self.assertEqual(len(names), len(set(names)))
 
