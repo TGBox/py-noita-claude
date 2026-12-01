@@ -20,8 +20,14 @@ ITEM_DRAG = 0.8  # per second in the air
 ITEM_FRICTION = 0.6  # sideways speed kept per touch of the ground
 PICKUP_RANGE = 26.0  # px between player centre and item (generous, like Noita)
 
-ADJECTIVES = ("Pulsierende", "Eitrige", "Vernarbte", "Zuckende", "Blasse", "Schwärende", "Hohle")
-NOUNS = ("Drüse", "Ranke", "Klaue", "Zyste", "Wucherung", "Sehne", "Rippe")
+ADJECTIVES = (
+    "Geliehene", "Verbotene", "Wackelige", "Notdürftige", "Selbstgebaute", "Überladene",
+    "Verfluchte", "Rostige", "Klebrige", "Leise", "Beleidigte", "Experimentelle",
+)  # fmt: skip
+NOUNS = (
+    "Kanone", "Strahlenpistole", "Spritze", "Pumpe", "Schleuder", "Röhre", "Puste",
+    "Knarre", "Apparatur", "Zwille", "Heizdecke", "Gießkanne",
+)  # fmt: skip
 
 # How often each category shows up as loose loot / inside generated wands.
 CATEGORY_WEIGHTS = {
