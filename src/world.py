@@ -246,17 +246,22 @@ class World:
             elif KIND[current] in (EMPTY, GAS, FLAME) and (not sprinkle or rnd() < 0.4):
                 self.set_cell(x, y, material)
 
-    def explode(self, cx: int, cy: int, radius: int) -> int:
+    def explode(self, cx: int, cy: int, radius: int, inner: int = 0, final: bool = True) -> int:
         """Blast a crater. Returns the number of destroyed solid/powder cells.
 
         Harder materials only break closer to the centre (see ``HARDNESS_SHRINK``):
         a small spark chips flesh but bounces off bone, enamel needs a big blast.
+        With ``inner`` only the ring between ``inner`` and ``radius`` is blasted; the fiery
+        rim and the crumbling of loose bits wait for the ``final`` ring.
         """
         rnd = self.rng.random
         destroyed = 0
         outer = max(0, radius - 2) ** 2
         reach = [radius - shrink for shrink in HARDNESS_SHRINK]
+        skip = inner * inner  # a ring of a big blast: the inside went off in earlier frames
         for dx, dy in disc_offsets(radius):
+            if skip and dx * dx + dy * dy < skip:
+                continue
             x, y = cx + dx, cy + dy
             if not (0 <= x < self.width and 0 <= y < self.height):
                 continue
@@ -280,8 +285,10 @@ class World:
                         if old_mat == mat.MAT_ID["gold_vein"]:
                             self._destroyed_gold_vein_cells += 1
                     destroyed += 1
-            elif current == AIR and dist2 > outer and rnd() < 0.12:
+            elif final and current == AIR and dist2 > outer and rnd() < 0.12:
                 self.set_cell(x, y, mat.FIRE)
+        if not final:
+            return destroyed
         return destroyed + self.crumble_loose(cx, cy, radius + 2)
 
     def electrify(self, cx: int, cy: int, radius: int) -> int:
