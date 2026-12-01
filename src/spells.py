@@ -640,6 +640,12 @@ NOITA_BLOCKS: tuple[Block, ...] = (
         default_material="fire",
     ),
     Block(
+        "giga_atombombe", "Giga-Atombombe (L1)", Category.FORM, mana=400, cast_delay=2.0, uses=1,
+        description_de="Wie die Atombombe, nur mit Absicht. Ein einziger Schuss.",
+        damage=300, speed=160, gravity=120, lifetime=6.0, blast=170, splash=20,
+        default_material="fire", rarity=0.08,
+    ),
+    Block(
         "feuerbolzen", "Feuerbolzen (L25)", Category.FORM, mana=50, cast_delay=0.4, uses=25,
         description_de="Hüpft einmal auf und geht dann in Flammen auf.",
         damage=12, speed=360, gravity=500, lifetime=2.0, blast=12, bounces=1, splash=6,
@@ -723,6 +729,7 @@ BLOCKS = BLOCKS + NOITA_BLOCKS + build_expansion_blocks(Block, Category, Trigger
 TIER3_BLOCKS: frozenset[str] = frozenset(
     {
         "grosse_flux_rakete", "schwarzes_loch", "blitzschlag", "meteorit", "atombombe",
+        "giga_atombombe",
         "teiler_3", "teiler_4", "unerschoepflich", "zauber_zu_kraft", "zauber_zu_raketen",
         "zauber_zu_saegen", "zauber_zu_kreuzen", "zauber_zu_loechern", "zauber_zu_bomben",
         "sprengkern",
