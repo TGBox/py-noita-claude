@@ -17,10 +17,10 @@ from enum import Enum
 
 
 class Category(Enum):
-    FORM = "Drüse"
-    MODIFIER = "Mutation"
-    TRIGGER = "Nerv"
-    PAYLOAD = "Sekret"
+    FORM = "Geschoss"
+    MODIFIER = "Aufsatz"
+    TRIGGER = "Zünder"
+    PAYLOAD = "Füllung"
 
 
 class Trigger(Enum):
@@ -544,14 +544,14 @@ def _families() -> list[Block]:
             ))  # fmt: skip
         out.append(Block(
             f"kern_{key}", f"{stem}kern", Category.MODIFIER, mana=4,
-            description_de=f"Die nächste Drüse trägt {stem} in sich.", material=material,
+            description_de=f"Das nächste Geschoss trägt {stem} in sich.", material=material,
             rarity=FAMILY_RARITY,
         ))  # fmt: skip
     for material, stem, key in ELEMENTS:
         if not any(b.trail == material for b in BLOCKS):
             out.append(Block(
                 f"spur_{key}", f"{stem}spur", Category.MODIFIER, mana=6,
-                description_de=f"Nächste Drüse zieht eine Spur aus {stem}.", trail=material,
+                description_de=f"Nächstes Geschoss zieht eine Spur aus {stem}.", trail=material,
                 rarity=FAMILY_RARITY,
             ))  # fmt: skip
     roman = ("I", "II", "III", "IV")
@@ -575,7 +575,7 @@ def _families() -> list[Block]:
                 mana, fields = value, {}
             out.append(Block(
                 f"{key}_{i + 1}", f"{name} {roman[i]}", Category.MODIFIER, mana=mana,
-                description_de=f"Nächste Drüse: {text.format(v=value)}.", rarity=FAMILY_RARITY,
+                description_de=f"Nächstes Geschoss: {text.format(v=value)}.", rarity=FAMILY_RARITY,
                 **fields,
             ))  # fmt: skip
     for count in (3, 4, 5, 6, 8, 10, 12):
@@ -593,7 +593,7 @@ def _families() -> list[Block]:
         ))  # fmt: skip
     for delay, name in ((0.15, "Zuckender"), (0.8, "Träger"), (1.5, "Schlafender")):
         out.append(Block(
-            f"nerv_zeit_{int(delay * 100)}", f"{name} Zeit-Nerv", Category.TRIGGER, mana=6,
+            f"nerv_zeit_{int(delay * 100)}", f"{name} Zeitzünder", Category.TRIGGER, mana=6,
             description_de=f"Setzt die nächste Gruppe nach {delay:g} s frei.",
             trigger=Trigger.TIMER, timer=delay, rarity=FAMILY_RARITY,
         ))  # fmt: skip
