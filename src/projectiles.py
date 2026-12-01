@@ -22,6 +22,8 @@ BOOMERANG_ORBIT_RADIUS = 20.0
 LARPA_CHAOS_INTERVAL = 0.45
 FLIPPED_GRAVITY = 300.0  # px/s^2 for forms that normally fly straight
 BOUNCE_DAMPING = 0.55
+BIG_BLAST = 40  # from this radius on a blast grows ring by ring over several frames
+RING_STEP = 14  # cells the blast wave grows per frame
 RUBBER_MAX_BLAST = 6  # Gummiwelt: sparks with a tiny blast bounce too, bombs do not
 WALL_BOUNCE_DAMPING = 0.85  # bounces from the "Abprall" modifier keep more speed
 PELLET_SPREAD = 0.22  # radians
@@ -196,6 +198,7 @@ class ProjectileSystem:
         self.items: list[Projectile] = []
         self._pending: list[Projectile] = []
         self._blasts: list[Blast] = []
+        self.pending_blasts: list[list[int]] = []  # [cx, cy, radius, done] of big blasts
         self._contagions: list[list[object]] = []  # [victim, delay_left, children, team]
         self._rng = random.Random()
         self.payload_resolver: Callable[[Block], str | None] | None = None
@@ -212,6 +215,7 @@ class ProjectileSystem:
     def clear(self) -> None:
         self.items.clear()
         self._pending.clear()
+        self.pending_blasts.clear()
         self._contagions.clear()
 
     def spawn(
@@ -322,7 +326,22 @@ class ProjectileSystem:
         for projectile in self.items:
             self._update_one(projectile, world, dt, target, bodies, caster_pos)
         self.items = [p for p in self.items if p.alive]
+        self._step_big_blasts(world)
         return self._blasts
+
+    def _step_big_blasts(self, world: World) -> None:
+        """Grow each big blast by one ring; its Blast (damage, shake) comes with the last."""
+        growing: list[list[int]] = []
+        for entry in self.pending_blasts:
+            cx, cy, radius, done = entry
+            reach = min(radius, done + RING_STEP)
+            world.explode(cx, cy, reach, inner=done, final=reach == radius)
+            entry[3] = reach
+            if reach == radius:
+                self._blasts.append(Blast(cx, cy, radius))
+            else:
+                growing.append(entry)
+        self.pending_blasts = growing
 
     def _step_contagions(self, dt: float) -> None:
         """Advance delayed contagion payloads implanted on hit enemies (H05)."""
@@ -542,7 +561,9 @@ class ProjectileSystem:
             speed = math.hypot(p.vx, p.vy) or 1.0
             self.teleports.append((p.x - p.vx / speed * 6, p.y - p.vy / speed * 6))
         # Projectiles explode on impact; fused bouncers also when their time runs out.
-        if p.blast > 0 and (hit or p.fused):
+        if p.blast >= BIG_BLAST and (hit or p.fused):
+            self.pending_blasts.append([x, y, p.blast, 0])  # a shock wave, no frame hitch
+        elif p.blast > 0 and (hit or p.fused):
             world.explode(x, y, p.blast)
             self._blasts.append(Blast(x, y, p.blast))
         if p.material is not None and p.splash > 0:
