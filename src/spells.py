@@ -160,7 +160,7 @@ BLOCKS: tuple[Block, ...] = (
         "sporenmine", "Haftmine", Category.FORM, mana=25, cast_delay=0.2,
         description_de="Bleibt liegen und platzt, wenn etwas naht.",
         damage=0, speed=180, gravity=500, lifetime=12.0, blast=10, bounces=1,
-        splash=5, default_material="spores", mine=True,
+        splash=5, mine=True,
     ),
     Block(
         "fressgeschwuer", "Tunnelfresser (L6)", Category.FORM, mana=60, uses=6, cast_delay=0.4,
@@ -665,7 +665,7 @@ RETIRED_ELEMENTS = frozenset(
 )
 RETIRED_KEYS = frozenset(
     {
-        "eiterblase", "saeurepfeil", "talgbombe", "gallenregen", "sporenball", "schleimkugel",
+        "eiterblase", "saeurepfeil", "talgbombe", "gallenregen", "sporenball",
         "giftblase", "schleimspur", "sporenspur", "eiterspur", "saeurespur", "talgspur",
     }
 )  # fmt: skip
