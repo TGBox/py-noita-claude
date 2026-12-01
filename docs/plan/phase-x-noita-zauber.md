@@ -138,17 +138,17 @@
 
 ---
 
-## X08 — Seltene Module tiefer häufiger, Stäbe immer bezahlbar (`src/loot.py`)
+## X08 — Seltene Module tiefer häufiger (`src/loot.py`)
 
 - **Größe:** S
-- **Abhängigkeiten:** keine
+- **Abhängigkeiten:** `W11`
 - **Ziel-Dateien:** `src/loot.py`
 - **Zu lesender Kontext:** `src/loot.py` nur `KNOWN_BONUS`, `random_block`, `generate_wand`; `tests/spec/test_phase_x.py` (`-k x08`)
 - **Aufgabe:**
   1. Konstante `RARE_DEPTH_BONUS = 0.6` neben `KNOWN_BONUS`.
   2. `random_block(rng, category=None, favoured=(), level: int = 1)`: Das Gewicht eines Moduls mit `rarity_tier == 3` zusätzlich mal `1 + RARE_DEPTH_BONUS * (max(1, level) - 1)`. Ohne `level` bleibt alles wie bisher.
   3. `generate_wand`: beide `random_block`-Aufrufe bekommen `level=level`.
-  4. `generate_wand`: nach der Zeile `mana_max = max(mana_max, round(1.3 * max(...)))` zusätzlich `mana_max = max(mana_max, round(sum(CATALOG[key].mana for key in keys)))` – ein gefundener Stab kann immer eine volle Runde wirken (sonst sind Stäbe mit teuren Protokollen nutzlos).
+  4. (Die volle Mana-Runde für gefundene Stäbe kommt schon aus Karte `W11`.)
   5. In `cocoon_loot` und in `place_loot` die Aufrufe `random_block(rng)` (ohne Kategorie) zu `random_block(rng, level=level)` machen. Der erste Geschoss-Fund am Start (`random_block(rng, Category.FORM)` in `place_loot`) bleibt unverändert.
 - **Akzeptanzkriterien:**
   - Auf Stufe 6 kommen Stufe-3-Module mindestens doppelt so oft wie auf Stufe 1; jeder erzeugte Stab hat `mana_max >= Summe der Modul-Mana`.

@@ -1,9 +1,10 @@
-# Phase W — Classic-Rückbau (10 atomare S-Karten: `W01`–`W10`)
+# Phase W — Classic-Rückbau (12 atomare S-Karten: `W01`–`W12`)
 
 > Jede Karte hat die Größe **S** (`<= 60–80` geänderte Zeilen, `1` Zieldatei; schreibgeschützter Vorab-Test in `tests/spec/test_phase_w.py`).
 > Ziel: Die organischen Zauber aus „Cloita Classic“ (Eiter, Talg, Sporen, Schleim, Säure, Staub, Dampf, Rauch, Wucher, Sehnen) verschwinden ganz aus dem Spiel – nicht nur aus der Beute. Bisher sind 211 von 456 Modulen nur `retired=True`.
 > Bleiben: die Familien **Blut, Glut, Feuer, Knochen**; die Bibel-Module `sekret_saeure` (Säurefüllung, Bibel 06 „Organische Füllungen“) und `schleimkugel` (Klebekugel, Bibel 06 Geschosse); alle Weltmaterialien (Säure in Pfützen, Schleim usw. bleiben Materialien).
-> Reihenfolge über die Abhängigkeiten: `W01`, `W02`, `W04`, `W05`, `W03`, `W06`, `W07`, `W09`, `W10`, `W08`.
+> Reihenfolge über die Abhängigkeiten: `W01`, `W02`, `W04`, `W05`, `W03`, `W06`, `W07`, `W09`, `W11`, `W10`, `W08`, `W12`.
+> *(Plan-Korrektur 2026-12-01 beim Umsetzen: `W11` und `W12` nachgetragen. Nach dem Löschen ändert sich die Beute so, dass ein erzeugter Stab seine Module nicht mehr bezahlen konnte (`tests/test_run.py` rot); Kodex und Hover hatten eigene Tabellen mit „Drüse/Nerv/Sekret“.)*
 > Große Ziel-Dateien (`src/spells.py` ≈ 45 KB, `src/run.py` ≈ 165 KB, `src/enemies.py` ≈ 60 KB): gezielt suchen und nur die genannten Stellen ändern, nie neu schreiben.
 
 ---
@@ -170,7 +171,7 @@
 ## W10 — Alte Sekrete löschen, kein „retired“ mehr (`src/spells.py`)
 
 - **Größe:** S
-- **Abhängigkeiten:** `W03`, `W04`, `W05`
+- **Abhängigkeiten:** `W03`, `W04`, `W05`, `W11`
 - **Ziel-Dateien:** `src/spells.py`
 - **Zu lesender Kontext:** `src/spells.py` (die `sekret_*`-Blöcke, `RETIRED_ELEMENTS`, `RETIRED_KEYS`, `_retire` gezielt suchen); `tests/spec/test_phase_w.py` (`-k w10`)
 - **Aufgabe:**
@@ -199,6 +200,40 @@
 - **Akzeptanzkriterien:**
   - Kein Modul enthält in Name oder Beschreibung noch „Drüse“, „Nerv“ (als Wort), „Sekret“ oder „Mutation“.
 - **Verifikation:** `uv run pytest tests/spec/test_phase_w.py -k w08 -q && uv run pytest tests/spec/test_phase_g.py -k "g11 or g12 or g13" -q && uv run pytest --ignore=tests/spec -q`
+
+---
+
+## W11 — Gefundene Stäbe können immer eine volle Runde wirken (`src/loot.py`)
+
+- **Größe:** S
+- **Abhängigkeiten:** keine
+- **Ziel-Dateien:** `src/loot.py`
+- **Zu lesender Kontext:** `src/loot.py` nur `generate_wand`; `tests/spec/test_phase_w.py` (`-k w11`)
+- **Aufgabe:** In `generate_wand` direkt nach der Zeile `mana_max = max(mana_max, round(1.3 * max(CATALOG[key].mana for key in keys)))` einfügen:
+
+  ```python
+  # ... and one full round of all of them (expensive protocols are useless otherwise)
+  mana_max = max(mana_max, round(sum(CATALOG[key].mana for key in keys)))
+  ```
+
+- **Akzeptanzkriterien:**
+  - Jeder erzeugte Stab hat `mana_max >= Summe der Modul-Mana`; `tests/test_run.py::TestLoot` bleibt grün.
+- **Verifikation:** `uv run pytest tests/spec/test_phase_w.py -k w11 -q && uv run pytest --ignore=tests/spec -q`
+
+---
+
+## W12 — Kodex und Hover zeigen die Kategorien nach Bibel (`src/menus.py`, `src/hover.py`)
+
+- **Größe:** S
+- **Abhängigkeiten:** `W07`
+- **Ziel-Dateien:** `src/menus.py`, `src/hover.py`
+- **Zu lesender Kontext:** `src/menus.py` nur `CATEGORY_DE`; `src/hover.py` nur `CATEGORY_DE`; `docs/bibel/06-waffen-und-module.md` („Kategorien“); `tests/spec/test_phase_w.py` (`-k w12`)
+- **Aufgabe:**
+  1. `src/menus.py` `CATEGORY_DE`: `"Geschoss"`, `"Aufsatz"`, `"Zünder"`, `"Füllung"`.
+  2. `src/hover.py` `CATEGORY_DE`: `"Geschoss (was fliegt)"`, `"Aufsatz (verändert das nächste Geschoss)"`, `"Zünder (setzt die nächste Gruppe frei)"`, `"Füllung (Material, das das Geschoss bringt)"`.
+- **Akzeptanzkriterien:**
+  - Kodex-Zähler und Hover-Text nennen keine Drüsen, Nerven, Sekrete oder Mutationen mehr.
+- **Verifikation:** `uv run pytest tests/spec/test_phase_w.py -k w12 -q && uv run pytest --ignore=tests/spec -q`
 
 ---
 

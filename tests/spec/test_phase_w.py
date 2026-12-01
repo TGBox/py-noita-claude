@@ -1,4 +1,4 @@
-"""Phase W spec tests (W01-W10): Classic-Rückbau.
+"""Phase W spec tests (W01-W12): Classic-Rückbau.
 
 The organic "Cloita Classic" spell families and secretions leave the game for good.
 Read-only for the card run: implement the cards, never edit this file.
@@ -216,3 +216,36 @@ def test_w10_classic_payloads_deleted_and_retire_gone() -> None:
     tiered = {k for t in (1, 2, 3) for k in blocks_of_tier(t)}
     assert tiered == set(CATALOG)
     assert len(CATALOG) == len(BLOCKS)
+
+
+# ---------------------------------------------------------------------------
+# W11 — Gefundene Stäbe können immer eine volle Runde wirken
+# ---------------------------------------------------------------------------
+def test_w11_generated_wands_afford_a_full_round() -> None:
+    from src import loot
+    from src.spells import CATALOG
+
+    rng = random.Random(11)
+    for level in (1, 3, 6, 9):
+        for _ in range(60):
+            spec = loot.generate_wand(rng, level)
+            assert spec.mana_max >= sum(CATALOG[k].mana for k in spec.blocks), spec
+
+
+# ---------------------------------------------------------------------------
+# W12 — Kodex und Hover zeigen die Kategorien nach Bibel
+# ---------------------------------------------------------------------------
+def test_w12_codex_and_hover_category_labels() -> None:
+    from src import hover, menus
+    from src.spells import Category
+
+    assert menus.CATEGORY_DE == {
+        Category.FORM: "Geschoss", Category.MODIFIER: "Aufsatz",
+        Category.TRIGGER: "Zünder", Category.PAYLOAD: "Füllung",
+    }  # fmt: skip
+    assert hover.CATEGORY_DE[Category.FORM] == "Geschoss (was fliegt)"
+    assert hover.CATEGORY_DE[Category.MODIFIER] == "Aufsatz (verändert das nächste Geschoss)"
+    assert hover.CATEGORY_DE[Category.TRIGGER] == "Zünder (setzt die nächste Gruppe frei)"
+    assert hover.CATEGORY_DE[Category.PAYLOAD] == "Füllung (Material, das das Geschoss bringt)"
+    for text in hover.CATEGORY_DE.values():
+        assert not OLD_WORDS.search(text), text
