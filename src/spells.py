@@ -550,11 +550,8 @@ BLOCKS: tuple[Block, ...] = (
 # Families: every basic shape in every element, tiers of each mutation, formations
 # and timed nerves - Noita's way of filling the spell pool with variations to combine.
 ELEMENTS = (
-    ("blood", "Blut", "blut"), ("acid", "Säure", "saeure"), ("tallow", "Talg", "talg"),
-    ("spores", "Sporen", "sporen"), ("mucus", "Schleim", "schleim"), ("pus", "Eiter", "eiter"),
-    ("magma", "Glut", "glut"), ("bone_dust", "Staub", "staub"), ("fume", "Dampf", "dampf"),
-    ("smoke", "Rauch", "rauch"), ("fire", "Feuer", "feuer"), ("growth", "Wucher", "wucher"),
-    ("sinew", "Sehnen", "sehnen"), ("bone", "Knochen", "knochen"),
+    ("blood", "Blut", "blut"), ("magma", "Glut", "glut"), ("fire", "Feuer", "feuer"),
+    ("bone", "Knochen", "knochen"),
 )  # fmt: skip
 FAMILY_RARITY = 0.3
 
