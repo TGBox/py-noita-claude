@@ -341,12 +341,12 @@ BLOCKS: tuple[Block, ...] = (
     ),
     Block(
         "zielsuche_stark", "Bluthunger", Category.MODIFIER, mana=14,
-        description_de="Nächste Drüse sucht den Mauszeiger und fliegt schneller.",
+        description_de="Nächstes Geschoss sucht den Mauszeiger und fliegt schneller.",
         homing=True, speed_factor=1.3,
     ),
     Block(
         "glutspur", "Glutspur", Category.MODIFIER, mana=18,
-        description_de="Nächste Drüse tropft Glutblut.", trail="magma",
+        description_de="Nächstes Geschoss tropft Glut.", trail="magma",
     ),
     Block(
         "sprengkraft_klein", "Zündfunke", Category.MODIFIER, mana=4,
@@ -354,21 +354,21 @@ BLOCKS: tuple[Block, ...] = (
     ),
     Block(
         "lange_flugbahn", "Gleitfähigkeit", Category.MODIFIER, mana=3,
-        description_de="Nächste Drüse fällt nur halb so stark und fliegt länger.",
+        description_de="Nächstes Geschoss fällt nur halb so stark und fliegt länger.",
         gravity_factor=0.5, lifetime_factor=1.5,
     ),
     Block(
         "schwerkraft_stark", "Bleischwere", Category.MODIFIER, mana=2,
-        description_de="Nächste Drüse fällt dreimal so stark.", gravity_factor=3.0,
+        description_de="Nächstes Geschoss fällt dreimal so stark.", gravity_factor=3.0,
     ),
     Block(
         "durchbohren_brand", "Glühende Spitze", Category.MODIFIER, mana=16,
-        description_de="Nächste Drüse fliegt durch Kreaturen und setzt sie in Brand.",
+        description_de="Nächstes Geschoss fliegt durch Kreaturen und setzt sie in Brand.",
         pierce=True, ignites=True,
     ),
     Block(
-        "doppelt_abprall", "Gummisehne", Category.MODIFIER, mana=8,
-        description_de="Nächste Drüse prallt sechsmal ab.", bounce_bonus=6,
+        "doppelt_abprall", "Gummiband", Category.MODIFIER, mana=8,
+        description_de="Nächstes Geschoss prallt sechsmal ab.", bounce_bonus=6,
     ),
     Block(
         "zehnfach", "Zehnfachzauber", Category.MODIFIER, mana=20, uses=10, cast_delay=0.3,
@@ -384,19 +384,19 @@ BLOCKS: tuple[Block, ...] = (
     ),
     Block(
         "schadenszuwachs", "Schadenszuwachs", Category.MODIFIER, mana=5, cast_delay=0.05,
-        description_de="Nächste Drüse trifft härter.", damage_bonus=6,
+        description_de="Nächstes Geschoss trifft härter.", damage_bonus=6,
     ),
     Block(
         "blutspur", "Blutspur", Category.MODIFIER, mana=4,
-        description_de="Nächste Drüse zieht eine Blutspur hinter sich her.", trail="blood",
+        description_de="Nächstes Geschoss zieht eine Blutspur hinter sich her.", trail="blood",
     ),
     Block(
         "feuerspur", "Feuerspur", Category.MODIFIER, mana=8,
-        description_de="Nächste Drüse zieht eine Flammenspur.", trail="fire",
+        description_de="Nächstes Geschoss zieht eine Flammenspur.", trail="fire",
     ),
     Block(
         "streuung", "Streuung", Category.MODIFIER, mana=1,
-        description_de="Nächste Drüse fliegt ungenau.", spread_bonus=0.35,
+        description_de="Nächstes Geschoss fliegt ungenau.", spread_bonus=0.35,
     ),
     Block(
         "manazuschuss", "Mana-Zuschuss", Category.MODIFIER, mana=-30, cast_delay=0.1,
@@ -656,7 +656,7 @@ NOITA_BLOCKS: tuple[Block, ...] = (
     # Mutationen after Noita's modifiers
     Block(
         "schwerer_schuss", "Schwerer Schuss", Category.MODIFIER, mana=7,
-        description_de="Nächste Drüse: +18 Schaden, aber nur noch ein Drittel so schnell.",
+        description_de="Nächstes Geschoss: +18 Schaden, aber nur noch ein Drittel so schnell.",
         damage_bonus=18.0, speed_factor=0.33,
     ),
     Block(
@@ -674,13 +674,13 @@ NOITA_BLOCKS: tuple[Block, ...] = (
     ),
     Block(
         "unerschoepflich", "Unerschöpflicher Kern", Category.MODIFIER, mana=40,
-        description_de="Die nächste Drüse mit Ladungen verbraucht keine Ladung.",
+        description_de="Das nächste Geschoss mit Ladungen verbraucht keine Ladung.",
         endless=True, rarity=0.5,
     ),
     Block(
         "zauber_zu_kraft", "Zauber zu Kraft", Category.MODIFIER, mana=110, cast_delay=0.6,
         description_de="Verschlingt deine fliegenden Geschosse in der Nähe und packt ihren "
-        "Schaden auf die nächste Drüse.",
+        "Schaden auf das nächste Geschoss.",
         absorb=True, rarity=0.5,
     ),
     # Drüsen that transform everything of yours that is in the air
