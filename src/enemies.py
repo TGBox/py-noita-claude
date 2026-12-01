@@ -100,9 +100,9 @@ BROOD_MOTHER = CreatureSpec(
     "brutmutter", "Die Brutmutter", width=36, height=26, hp=650, flying=True, speed=34,
     sight=650, melee_damage=18, melee_cooldown=1.2,
     patterns=(
-        ("sekret_wucherung", "klumpen"),
+        ("sekret_blut", "klumpen"),
         ("knochensplitter",),
-        ("doppel", "sekret_sporen", "klumpen", "sekret_sporen", "klumpen"),
+        ("doppel", "fuellung_dampf", "klumpen", "fuellung_dampf", "klumpen"),
     ),
     ranged_cooldown=1.4, ranged_range=520, hover_height=55,
     summon=("sporenblase", "schwaermer"), summon_interval=5.0, summon_max=4,
@@ -125,7 +125,8 @@ EMBER_MAGGOT = CreatureSpec(
 ACID_SPITTER = CreatureSpec(
     "saeurespucker", "Säurespucker", width=11, height=9, hp=34, flying=False, speed=30,
     sight=420, melee_damage=6, jump_speed=120,
-    patterns=(("sekret_saeure", "klumpen"), ("gallenregen",)), ranged_cooldown=2.2,
+    patterns=(("sekret_saeure", "klumpen"), ("sekret_saeure", "nadelregen")),
+    ranged_cooldown=2.2,
     ranged_range=300, gore="acid", acid_immune=True, pearls=16,
 )  # fmt: skip
 LEECH = CreatureSpec(
@@ -157,7 +158,7 @@ BONE_EATER = CreatureSpec(
 BREATH = CreatureSpec(
     "atem", "Der Atem", width=40, height=30, hp=520, flying=True, speed=26, sight=700,
     melee_damage=12, melee_cooldown=1.3,
-    patterns=(("sekret_sporen", "klumpen"), ("sekret_schleim", "klumpen")), radial=6,
+    patterns=(("fuellung_dampf", "klumpen"), ("fuellung_oel", "klumpen")), radial=6,
     ranged_cooldown=3.0, ranged_range=600, hover_height=40, inhale=55.0,
     summon=("egel",), summon_interval=6.0, summon_max=6, boss=True, gore="mucus", pearls=240,
 )  # fmt: skip
@@ -944,10 +945,10 @@ class Creature(Body):
             player._move_x(world, (cx - px) / distance * pull)
             player._move_y(world, (cy - py) / distance * pull * 0.6)
         elif was_inhaling:  # the breath turns: exhale
-            spores = [Shot(CATALOG["klumpen"], (CATALOG["sekret_sporen"],), [])]
+            steam = [Shot(CATALOG["klumpen"], (CATALOG["fuellung_dampf"],), [])]
             for k in range(EXHALE_SHOTS):
                 angle = math.tau * k / EXHALE_SHOTS
-                projectiles.spawn(spores, cx, cy, angle, self.team)
+                projectiles.spawn(steam, cx, cy, angle, self.team)
 
     def _touches(self, other: Body) -> bool:
         r = MELEE_REACH
