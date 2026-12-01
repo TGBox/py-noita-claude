@@ -986,14 +986,21 @@ def test_g34_playtest_summons_and_quiet_start() -> None:
     run.enemies.creatures = [c for c in run.enemies.creatures if c.giver]
     rider = run.enemies.spawn("paragraphenreiter", run.player.x + 80, run.player.y - 40)
     rider.aggro = True
+    # Helpers are checked when they first appear: the fight is chaotic, so whether one is
+    # still alive after 20 s depends on the random stream (Phase W changed it).
+    seen: set[int] = set()
+    most_at_once = 0
     for _ in range(60 * 20):
         run.player.place(int(rider.x) - 60, int(rider.y) + 10)
         run.update(1 / 60, Controls())
-    helpers = [c for c in run.enemies.creatures if c.summoned]
-    assert 1 <= len(helpers) <= 2
-    for c in helpers:
-        assert c.faction == rider.faction and c.hp == c.max_hp
-        assert not run.world.rect_blocked(c.x, c.y, c.width, c.height)
+        helpers = [c for c in run.enemies.creatures if c.summoned and not c.dead]
+        most_at_once = max(most_at_once, len(helpers))
+        for c in helpers:
+            if id(c) not in seen:
+                seen.add(id(c))
+                assert c.faction == rider.faction and c.hp == c.max_hp
+                assert not run.world.rect_blocked(c.x, c.y, c.width, c.height)
+    assert seen and most_at_once <= 2
     assert not any(c.species.startswith("agent_") for c in run.enemies.creatures)  # no chains
 
 

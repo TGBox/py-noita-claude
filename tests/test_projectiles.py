@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from src.materials import ACID, BLOOD, BONE, FIRE, FLESH, SPORES, TALLOW
+from src.materials import ACID, BLOOD, BONE, FIRE, FLESH, MAT_ID
 from src.projectiles import MAX_PROJECTILES, ProjectileSystem, build
 from src.spells import CATALOG, TIMER_DELAY, Trigger
 from src.wand import Shot
@@ -70,9 +70,9 @@ class TestFlight(unittest.TestCase):
 
     def test_payload_splashes_material(self) -> None:
         world, system = wall_world(), ProjectileSystem()
-        system.spawn([shot("funke", "sekret_talg")], 40, 48, 0.0)
+        system.spawn([shot("funke", "fuellung_oel")], 40, 48, 0.0)
         run(system, world, 0.5)
-        self.assertGreater(world.count(TALLOW), 0)
+        self.assertGreater(world.count(MAT_ID["oil"]), 0)
 
     def test_fire_payload_ignites(self) -> None:
         world, system = wall_world(), ProjectileSystem()
@@ -102,11 +102,11 @@ class TestFlight(unittest.TestCase):
 
     def test_bomb_releases_impact_payload_once(self) -> None:
         world, system = World(W, H, seed=1), ProjectileSystem()
-        payload = [shot("klumpen", "sekret_talg")]
+        payload = [shot("klumpen", "fuellung_oel")]
         system.spawn([shot("gallenblase", "nerv_aufprall", children=payload)], 80, 40, 1.5)
         run(system, world, 0.8)
         self.assertTrue(system.items[0].released)
-        self.assertGreater(world.count(TALLOW), 0)
+        self.assertGreater(world.count(MAT_ID["oil"]), 0)
 
     def test_homing_turns_towards_the_target(self) -> None:
         world, system = World(W, H, seed=1), ProjectileSystem()
@@ -146,10 +146,10 @@ class TestTriggers(unittest.TestCase):
 
     def test_end_trigger_releases_when_the_flight_ends(self) -> None:
         world, system = World(W, H, seed=1), ProjectileSystem()
-        payload = [shot("klumpen", "sekret_sporen")]
+        payload = [shot("klumpen", "fuellung_oel")]
         system.spawn([shot("nadel", "nerv_ende", children=payload)], 20, 30, math.pi)
         run(system, world, 1.5)
-        self.assertGreater(world.count(SPORES), 0)
+        self.assertGreater(world.count(MAT_ID["oil"]), 0)
 
     def test_wet_trigger_only_fires_on_liquid(self) -> None:
         payload = [shot("klumpen", "sekret_saeure")]
@@ -249,7 +249,7 @@ class TestNewBlocks(unittest.TestCase):
         self.assertEqual(system.take_healing(), 0.0)
 
     def test_building_payloads(self) -> None:
-        for key, material in (("sekret_sehnen", 5), ("sekret_knochen", BONE)):
+        for key, material in (("fuellung_erde", MAT_ID["dirt"]), ("fuellung_fels", MAT_ID["rock"])):
             world, system = wall_world(), ProjectileSystem()
             before = world.grid.count(material)
             system.spawn([shot("funke", key)], 60, 40, 0.0)
@@ -299,9 +299,9 @@ class TestMoreBlocks(unittest.TestCase):
         self.assertEqual(p.damage, CATALOG["klumpen"].damage + 6)
         self.assertEqual(p.trail, BLOOD)
         world, system = open_world(), ProjectileSystem()
-        system.spawn([shot("funke", "talgspur")], 20, 40, 0.0)
+        system.spawn([shot("funke", "blutspur")], 20, 40, 0.0)
         run(system, world, 0.3)
-        self.assertGreater(world.count(TALLOW), 5)
+        self.assertGreater(world.count(BLOOD), 5)
 
 
 class TestWandBlocks(unittest.TestCase):

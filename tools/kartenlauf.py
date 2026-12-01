@@ -47,8 +47,8 @@ MODEL_SETTINGS = ROOT / "tools" / "kartenlauf.model-settings.yml"
 # Never touched by the run (project rules).
 PROTECTED = ("CHANGELOG.md", "pyproject.toml", "uv.lock", "native/", "tests/spec/", "docs/")
 
-CARD_HEADER = re.compile(r"^## ([A-G]\d\d) — (.+)$", re.MULTILINE)
-CARD_ID = re.compile(r"`([A-G]\d\d)`(?:\s*–\s*`([A-G]\d\d)`)?")
+CARD_HEADER = re.compile(r"^## ([A-Z]\d\d) — (.+)$", re.MULTILINE)
+CARD_ID = re.compile(r"`([A-UW-Z]\d\d)`(?:\s*–\s*`([A-UW-Z]\d\d)`)?")
 BACKTICK = re.compile(r"`([^`]+)`")
 CONTEXT_ITEM = re.compile(r"`([^`]+)`(?:\s*\(((?:[^()]|\([^()]*\))*)\))?")
 CONTRACT_ID = re.compile(r"V(\d+)([a-z]?)(?:\s*[–-]\s*`?V(\d+)`?)?")

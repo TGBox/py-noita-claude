@@ -32,7 +32,7 @@ def test_m03_parallel_world_transitions_and_projectile_budget_performance() -> N
 
         # Mass larpa + split cascade stays capped at <= MAX_PROJECTILES
         mat.activate(mat.DEFAULT_SET)
-        w = Wand(WandSpec("Perf", ("split_dekade", "mod_larpa_chaos", "sporenball"), mana_max=2000.0))
+        w = Wand(WandSpec("Perf", ("split_dekade", "mod_larpa_chaos", "prallkugel"), mana_max=2000.0))
         ps = ProjectileSystem()
         ps.spawn(w.cast(), 120.0, 70.0, 0.0)
         t1 = time.perf_counter()
