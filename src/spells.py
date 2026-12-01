@@ -173,17 +173,6 @@ BLOCKS: tuple[Block, ...] = (
         damage=26, speed=520, gravity=180, lifetime=1.2, pierce=True,
     ),
     Block(
-        "gallenregen", "Gallenregen", Category.FORM, mana=18, cast_delay=0.15,
-        description_de="Sechs Gallentropfen im hohen Bogen.",
-        damage=2, speed=260, gravity=420, lifetime=2.0, splash=2, pellets=6,
-        default_material="acid",
-    ),
-    Block(
-        "eiterblase", "Talgblase", Category.FORM, mana=14, cast_delay=0.2,
-        description_de="Eine schwerfällige Blase, die zu einer großen Lache zerplatzt.",
-        damage=4, speed=200, gravity=300, lifetime=2.5, splash=9, default_material="tallow",
-    ),
-    Block(
         "mikrofunke", "Mikrofunke", Category.FORM, mana=1, cast_delay=-0.03,
         description_de="Winzig, billig, schnell.",
         damage=2, speed=800, lifetime=0.4,
@@ -202,11 +191,6 @@ BLOCKS: tuple[Block, ...] = (
         "nadelregen", "Nadelregen", Category.FORM, mana=16, cast_delay=0.12,
         description_de="Acht Nadeln auf einmal.",
         damage=4, speed=640, gravity=40, lifetime=0.5, pellets=8,
-    ),
-    Block(
-        "sporenball", "Sporenball", Category.FORM, mana=12, cast_delay=0.15,
-        description_de="Eine weiche Kugel, die zu einer Sporenwolke zerplatzt.",
-        damage=3, speed=180, gravity=-20, lifetime=2.0, splash=8, default_material="spores",
     ),
     Block(
         "schleimkugel", "Klebekugel", Category.FORM, mana=10, cast_delay=0.15,
@@ -244,20 +228,9 @@ BLOCKS: tuple[Block, ...] = (
         speed=90, gravity=-8, lifetime=14.0, light=120.0, bounces=6,
     ),
     Block(
-        "saeurepfeil", "Säurepfeil", Category.FORM, mana=9, cast_delay=0.08,
-        description_de="Schnell und ätzend.",
-        damage=6, speed=520, gravity=60, lifetime=0.9, splash=2, default_material="acid",
-    ),
-    Block(
         "blutstrahl", "Blutstrahl", Category.FORM, mana=3, cast_delay=-0.02,
         description_de="Ein dünner Strahl Blut: löscht Brände, schadet kaum.",
         damage=1, speed=420, gravity=300, lifetime=0.8, splash=1, default_material="blood",
-    ),
-    Block(
-        "talgbombe", "Talgbombe", Category.FORM, mana=30, cast_delay=0.3,
-        description_de="Prallt ab und platzt dann zu einer brennenden Fettlache.",
-        speed=220, gravity=380, lifetime=1.8, blast=8, bounces=2, splash=10,
-        default_material="tallow",
     ),
     Block(
         "dornenhagel", "Dornenhagel", Category.FORM, mana=26, cast_delay=0.25,
@@ -273,11 +246,6 @@ BLOCKS: tuple[Block, ...] = (
         "gelenkkugel", "Flummi", Category.FORM, mana=12, cast_delay=0.1,
         description_de="Prallt immer wieder ab.",
         damage=10, speed=380, gravity=200, lifetime=4.0, ricochet=12,
-    ),
-    Block(
-        "giftblase", "Giftblase", Category.FORM, mana=14, cast_delay=0.15,
-        description_de="Zerplatzt zu einer Lache vergiftenden Eiters.",
-        damage=3, speed=200, gravity=250, lifetime=2.0, splash=7, default_material="pus",
     ),
     Block(
         "glutkugel", "Glutkugel", Category.FORM, mana=50, uses=10, cast_delay=0.4,
@@ -372,14 +340,6 @@ BLOCKS: tuple[Block, ...] = (
         recharge_bonus=-0.8,
     ),
     Block(
-        "schleimspur", "Schleimspur", Category.MODIFIER, mana=6,
-        description_de="Nächste Drüse zieht eine zähe Schleimspur.", trail="mucus",
-    ),
-    Block(
-        "sporenspur", "Sporenspur", Category.MODIFIER, mana=6,
-        description_de="Nächste Drüse zieht eine Sporenwolke hinter sich her.", trail="spores",
-    ),
-    Block(
         "zielsuche_stark", "Bluthunger", Category.MODIFIER, mana=14,
         description_de="Nächste Drüse sucht den Mauszeiger und fliegt schneller.",
         homing=True, speed_factor=1.3,
@@ -387,10 +347,6 @@ BLOCKS: tuple[Block, ...] = (
     Block(
         "glutspur", "Glutspur", Category.MODIFIER, mana=18,
         description_de="Nächste Drüse tropft Glutblut.", trail="magma",
-    ),
-    Block(
-        "eiterspur", "Eiterspur", Category.MODIFIER, mana=6,
-        description_de="Nächste Drüse tropft vergiftenden Eiter.", trail="pus",
     ),
     Block(
         "sprengkraft_klein", "Zündfunke", Category.MODIFIER, mana=4,
@@ -435,16 +391,8 @@ BLOCKS: tuple[Block, ...] = (
         description_de="Nächste Drüse zieht eine Blutspur hinter sich her.", trail="blood",
     ),
     Block(
-        "saeurespur", "Säurespur", Category.MODIFIER, mana=10,
-        description_de="Nächste Drüse tropft Magensäure.", trail="acid",
-    ),
-    Block(
         "feuerspur", "Feuerspur", Category.MODIFIER, mana=8,
         description_de="Nächste Drüse zieht eine Flammenspur.", trail="fire",
-    ),
-    Block(
-        "talgspur", "Talgspur", Category.MODIFIER, mana=4,
-        description_de="Nächste Drüse tropft Talg.", trail="tallow",
     ),
     Block(
         "streuung", "Streuung", Category.MODIFIER, mana=1,
