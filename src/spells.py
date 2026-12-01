@@ -431,19 +431,12 @@ BLOCKS: tuple[Block, ...] = (
     ),
     # Sekrete (payloads)
     Block("sekret_blut", "Blutfüllung", Category.PAYLOAD, mana=6, material="blood", description_de="Macht alles rot und glitschig."),
-    Block("sekret_talg", "Talgsekret", Category.PAYLOAD, mana=8, material="tallow", retired=True),
     Block("sekret_saeure", "Säurefüllung", Category.PAYLOAD, mana=14, material="acid", description_de="Frisst sich durch fast alles."),
     Block("sekret_feuer", "Feuerfüllung", Category.PAYLOAD, mana=10, material="fire"),
-    Block("sekret_sporen", "Sporensekret", Category.PAYLOAD, mana=10, material="spores", retired=True),
-    Block("sekret_schleim", "Schleimsekret", Category.PAYLOAD, mana=8, material="mucus", retired=True),
     Block("sekret_rauch", "Rauchfüllung", Category.PAYLOAD, mana=3, material="smoke"),
     Block(
         "sekret_glut", "Glutfüllung", Category.PAYLOAD, mana=30, uses=12, material="magma",
         description_de="Heiß, langsam, sehr endgültig.",
-    ),
-    Block(
-        "sekret_eiter", "Eitersekret", Category.PAYLOAD, mana=8, material="pus", retired=True,
-        description_de="Hinterlässt vergiftenden Eiter.",
     ),
     Block(
         "fuellung_wasser", "Wasserfüllung", Category.PAYLOAD, mana=5, material="water",
@@ -478,20 +471,6 @@ BLOCKS: tuple[Block, ...] = (
         "fuellung_lokal", "Lokalkolorit", Category.PAYLOAD, mana=10, material=None,
         local_material=True,
         description_de="Verschießt ein typisches Material des aktuellen Universums.",
-    ),
-    Block("sekret_aetzdampf", "Ätzdampfsekret", Category.PAYLOAD, mana=12, material="fume", retired=True),
-    Block("sekret_staub", "Staubsekret", Category.PAYLOAD, mana=5, material="bone_dust", retired=True),
-    Block(
-        "sekret_sehnen", "Sehnensekret", Category.PAYLOAD, mana=12, material="sinew", retired=True,
-        description_de="Baut einen Klumpen Sehnen - eine Plattform zum Draufstehen.",
-    ),
-    Block(
-        "sekret_knochen", "Knochensekret", Category.PAYLOAD, mana=16, material="bone", retired=True,
-        description_de="Baut einen Klumpen Knochen - eine Deckung gegen Geschosse.",
-    ),
-    Block(
-        "sekret_wucherung", "Wucherungssekret", Category.PAYLOAD, mana=12, material="growth", retired=True,
-        description_de="Pflanzt eine Wucherung, die sich durch Fleisch frisst.",
     ),
 )  # fmt: skip
 
@@ -602,28 +581,6 @@ def _families() -> list[Block]:
 
 BLOCKS = BLOCKS + tuple(_families())
 
-# Cloita Classic leftovers: secretions of the old organism that the universes do not even
-# have as materials. They stay castable (old saves, presets) but no longer turn up as loot,
-# in shops or as blueprints. Blood, embers, fire and bone remain.
-RETIRED_ELEMENTS = frozenset(
-    {"acid", "tallow", "spores", "mucus", "pus", "bone_dust", "fume", "smoke", "growth", "sinew"}
-)
-RETIRED_KEYS = frozenset(
-    {
-        "eiterblase", "saeurepfeil", "talgbombe", "gallenregen", "sporenball",
-        "giftblase", "schleimspur", "sporenspur", "eiterspur", "saeurespur", "talgspur",
-    }
-)  # fmt: skip
-
-
-def _retire(block: Block) -> Block:
-    family = block.rarity == FAMILY_RARITY and (
-        {block.default_material, block.material, block.trail} & RETIRED_ELEMENTS
-    )
-    return replace(block, retired=True) if family or block.key in RETIRED_KEYS else block
-
-
-BLOCKS = tuple(_retire(b) for b in BLOCKS)
 
 _SAW = next(b for b in BLOCKS if b.key == "knochensaege")
 NOITA_BLOCKS: tuple[Block, ...] = (
