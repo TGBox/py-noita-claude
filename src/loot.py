@@ -79,6 +79,8 @@ def generate_wand(rng: random.Random, level: int = 1) -> WandSpec:
     rng.shuffle(keys)
     # a wand can always afford its own most expensive block (big spells cost up to 250)
     mana_max = max(mana_max, round(1.3 * max(CATALOG[key].mana for key in keys)))
+    # ... and one full round of all of them (expensive protocols are useless otherwise)
+    mana_max = max(mana_max, round(sum(CATALOG[key].mana for key in keys)))
     name = f"{rng.choice(ADJECTIVES)} {rng.choice(NOUNS)}"
     return WandSpec(
         name,
