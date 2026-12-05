@@ -592,7 +592,7 @@ class Run:
         level = self.depth_index + 2  # loot quality of the depth that follows
         offers: list[Pickup] = []
         for x, y in layout.shop[:SHOP_BLOCKS]:
-            key = random_block(self.rng, favoured=self.favoured_blocks)
+            key = random_block(self.rng, favoured=self.favoured_blocks, level=level)
             offers.append(Pickup(x, y, block=key, price=block_price(key, level), floating=True))
         x, y = layout.shop[SHOP_BLOCKS]
         offers.append(
@@ -1467,8 +1467,8 @@ class Run:
         floor = y + VAULT_FLOOR_OFFSET
         self.pickups += [
             Pickup(x - 20, floor, wand=generate_wand(self.rng, index + 3)),
-            Pickup(x + 20, floor, block=random_block(self.rng)),
-            Pickup(x + 30, floor, block=random_block(self.rng)),
+            Pickup(x + 20, floor, block=random_block(self.rng, level=index + 3)),
+            Pickup(x + 30, floor, block=random_block(self.rng, level=index + 3)),
             Pickup(x - 32, floor, pearls=60 * (index + 1) * (1 + abs(self.parallel))),
         ]
         if index == 0 and not self.ng:  # the way into the next parallel world
@@ -2536,7 +2536,8 @@ class Run:
                 key = self.universe.samples[-1]
                 self.pickups.append(Pickup(x + 3, y - 2, kind="sample", item_key=key, amount=1))
             elif i % 3 == 1:
-                self.pickups.append(Pickup(x + 3, y - 2, block=random_block(self.rng)))
+                key = random_block(self.rng, level=self.depth_index + 1)
+                self.pickups.append(Pickup(x + 3, y - 2, block=key))
 
     def _clamp_rect(self, x0: int, y0: int, x1: int, y1: int) -> tuple[int, int, int, int]:
         w, h = self.world.width, self.world.height
@@ -3298,9 +3299,11 @@ class Run:
                     int(self.level.exit[0]), int(self.level.exit[1]), EXIT_CLEAR_RADIUS, force=True
                 )
                 for _ in range(2):  # bosses always drop loot
-                    self.pickups.append(Pickup(cx, cy, block=random_block(self.rng)))
+                    key = random_block(self.rng, level=self.depth_index + 1)
+                    self.pickups.append(Pickup(cx, cy, block=key))
         elif self.rng.random() < DROP_CHANCE:
-            self.pickups.append(Pickup(cx, cy, block=random_block(self.rng)))
+            key = random_block(self.rng, level=self.depth_index + 1)
+            self.pickups.append(Pickup(cx, cy, block=key))
 
     def _handle_creature_events(self, events: list[tuple[str, dict[str, Any]]]) -> None:
         """Card C16: process split, steal, summon and noise events from creature update."""
