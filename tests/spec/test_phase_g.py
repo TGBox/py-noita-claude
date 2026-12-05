@@ -521,14 +521,7 @@ def test_g22_workshop_menus_by_keyboard() -> None:
     run.start_multiverse_run()
     run.gold = 5000
 
-    _stand_at(run, "ws_haendler")
-    run.update(0.016, Controls(pickup=True))
-    assert run.menu_mode == "trader"
-    gold = run.gold
-    assert run.handle_menu_input(pygame.K_RETURN) is True
-    assert run.gold < gold, "Enter at the trader buys the selected offer"
-    assert run.handle_menu_input(pygame.K_ESCAPE) is True and run.menu_mode == ""
-
+    # (the trader stand left the workshop in the playtest of 2026-12-05: wares on pedestals)
     _stand_at(run, "ws_liege")
     run.update(0.016, Controls(pickup=True))
     assert run.menu_mode == "experiment"
@@ -571,9 +564,7 @@ def test_g23_game_draws_workshop_menus(monkeypatch) -> None:
     game._start_run()
     run = game.run
     run.gold = 5000
-    for key, mode in (
-        ("ws_haendler", "trader"), ("ws_liege", "experiment"), ("ws_fabrikator", "fabricator"),
-    ):  # fmt: skip
+    for key, mode in (("ws_liege", "experiment"), ("ws_fabrikator", "fabricator")):
         _stand_at(run, key)
         run.interact_station()
         assert run.menu_mode == mode, key
@@ -584,21 +575,8 @@ def test_g23_game_draws_workshop_menus(monkeypatch) -> None:
         game._on_key(pygame.K_ESCAPE)
         assert run.menu_mode == "" and game.state == "playing"
 
-    for key in ("ws_automat", "ws_schiessstand"):
-        _stand_at(run, key)
-        run.interact_station()
-        assert run.menu_mode == "minigame", key
-        shown.clear()
-        game.update(0.016)
-        game.draw()
-        assert not any("Noch nicht verfügbar" in s for s in shown), f"{key} minigame is not drawn"
-        game._on_key(pygame.K_ESCAPE)
-        assert run.menu_mode == "" and game.state == "playing"
-
-    _stand_at(run, "ws_werkbank")
-    run.interact_station()
-    game.update(0.016)
-    assert game.editor.open, "the workbench opens the backpack"
+    # minigames and workbench left the workshop (playtest 2026-12-05)
+    assert not {"ws_automat", "ws_schiessstand", "ws_werkbank"} & set(run.workshop_layout.stations)
 
 def test_g24_workshop_dummy_survives_hits_and_stations_are_drawn(monkeypatch) -> None:
     """Playtest: shooting the training dummy crashed; station sprites never showed."""
@@ -627,7 +605,8 @@ def test_g24_workshop_dummy_survives_hits_and_stations_are_drawn(monkeypatch) ->
 
     monkeypatch.setattr(sprite_render, "blit_frame", spy)
     game.draw()
-    assert sum(t is game.canvas for t in drawn) >= 10, "station sprites must go onto the canvas"
+    # five stations since the playtest of 2026-12-05 (plus the creatures and pickups)
+    assert sum(t is game.canvas for t in drawn) >= 5, "station sprites must go onto the canvas"
 
 def test_g25_minigames_are_visible_and_playable(monkeypatch) -> None:
     """Playtest: the Physik-o-Mat puzzle was invisible and clicks did nothing."""

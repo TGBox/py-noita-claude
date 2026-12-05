@@ -878,7 +878,11 @@ class Game:
         self._save_checkpoint()
         self._record_run()
         self.notice_time = max(0.0, self.notice_time - dt)
-        if self.run.in_workshop and self.run.workshop_layout is not None:
+        if (
+            self.run.in_workshop
+            and self.run.workshop_layout is not None
+            and self.run.nearest_pickup() is None  # wares on display: their own hint wins
+        ):
             from src.workshop import station_at
 
             st = station_at(

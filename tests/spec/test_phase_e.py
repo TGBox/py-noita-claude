@@ -9,20 +9,14 @@ import pygame
 
 pygame.init()
 
-# Bible 07 "Stationen": key -> (name, width, height)
+# Bible 07 "Stationen", cut back to the core after the playtest of 2026-12-05:
+# key -> (name, width, height)
 BIBLE_STATIONS = {
     "ws_portal": ("Portalrahmen", 40, 48),
-    "ws_werkbank": ("Werkbank", 48, 28),
     "ws_fabrikator": ("Fabrikator", 40, 40),
     "ws_liege": ("Experimentierliege", 48, 24),
-    "ws_haendler": ("Händlerplatz", 72, 32),
-    "ws_zapfhahn": ("Schnapszapfanlage", 16, 24),
-    "ws_automat": ("Physik-o-Mat", 24, 36),
-    "ws_schiessstand": ("Schießstand", 64, 24),
     "ws_archiv": ("Archivschrank", 24, 32),
-    "ws_couch": ("Klonitas Couch", 40, 18),
     "ws_shredder": ("Akten-Schredder", 16, 20),
-    "ws_well": ("Flaschen-Brunnen", 16, 18),
 }
 
 
@@ -268,34 +262,41 @@ def test_e09_schiessstand_minigame() -> None:
 
 
 def test_e10_workshop_mode_and_direct_stations() -> None:
-    from src.flask import Flask
+    """Playtest 2026-12-05: like Noita's Holy Mountain - refill on arrival, wares on
+    pedestals bought with [E], the remaining stations work directly."""
     from src.run import Run
-    from src.workshop import STATIONS
+    from src.workshop import SPELL_PEDESTALS, STATIONS, WAND_PEDESTALS
 
     run = Run(seed=10)
     run.player.body.hp = 1.0
+    wand = run.inventory.wands[0]
+    wand.mana = 0.0
     run.enter_workshop()
     assert run.in_workshop is True and run.workshop_layout is not None
     assert run.player.body.hp == run.player.body.max_hp
+    assert wand.mana == wand.spec.mana_max, "mana refilled on arrival"
+    shop = [p for p in run.pickups if p.price and (p.block or p.wand)]
+    assert sorted(p.x for p in shop if p.block) == sorted(SPELL_PEDESTALS)
+    assert sorted(p.x for p in shop if p.wand) == sorted(WAND_PEDESTALS)
+
+    spell = next(p for p in shop if p.block)
+    run.gold = spell.price
+    run.player.x, run.player.y = spell.x - run.player.width / 2, spell.y - 6
+    run._pick_up(spell)
+    assert run.gold == 0 and spell not in run.pickups, "bought from the pedestal"
 
     def use(key: str) -> None:
         x0, y0, x1, y1 = STATIONS[key].rect
         run.player.x, run.player.y = (x0 + x1) / 2, (y0 + y1) / 2
+        run.menu_mode = ""
         run.interact_station()
 
-    run.flask = Flask(liquid="water", amount=0.0)
-    run.gold = 15
-    use("ws_zapfhahn")
-    assert run.flask.key == "fluxschnaps" and run.gold == 5
-    use("ws_well")
-    assert run.flask.key == "water"
-    run.player.body.hp = run.player.body.max_hp * 0.5
-    use("ws_couch")
-    healed = run.player.body.hp
-    use("ws_couch")
-    assert healed > run.player.body.max_hp * 0.5 and run.player.body.hp == healed
     use("ws_fabrikator")
     assert run.menu_mode == "fabricator"
+    use("ws_archiv")
+    assert run.menu_mode == "archive"
+    use("ws_portal")
+    assert run.menu_mode == "portal_select"
 
 
 def test_e11_portal_select_menu_and_choose_next_universe() -> None:
@@ -343,26 +344,11 @@ def test_e13_trader_menu_and_purchase_in_run() -> None:
 
 
 def test_e14_minigame_integration_in_run() -> None:
-    from src.run import Run
+    # Playtest 2026-12-05: Physik-o-Mat and Schiessstand left the workshop (they were
+    # switched off since 2026-11-09 anyway)
     from src.workshop import STATIONS
 
-    run = Run(seed=14)
-    run.enter_workshop()
-    run.gold = 100
-    x0, y0, x1, y1 = STATIONS["ws_schiessstand"].rect
-    run.player.x, run.player.y = (x0 + x1) / 2, (y0 + y1) / 2
-    run.interact_station()
-    assert run.menu_mode == "minigame" and run.gold == 80
-    while run.active_minigame is not None and run.active_minigame.result is None:
-        for t in run.active_minigame.targets:
-            if t.kind == "agent" and t.is_visible(run.active_minigame._elapsed):
-                run.step_minigame(0.0, action="shoot", cursor=(int(t.x), int(t.y)))
-        run.step_minigame(0.1)
-    assert run.next_boost != ""
-    gold = run.gold
-    run.menu_mode = ""
-    run.interact_station()
-    assert run.menu_mode != "minigame" and run.gold == gold  # one attempt per visit
+    assert "ws_schiessstand" not in STATIONS and "ws_automat" not in STATIONS
 
 
 def test_e15_workshop_target_dummy() -> None:
@@ -375,19 +361,24 @@ def test_e15_workshop_target_dummy() -> None:
 
 
 def test_e16_experiment_couch_offers_and_reroll() -> None:
+    """The bonus of the round floats above the experiment couch on the way to the portal:
+    three experiments, one reroll; taking one clears the others."""
     from src.run import Run
     from src.workshop import STATIONS
 
     run = Run(seed=16)
     run.enter_workshop()
-    run.gold = 1000
-    run.inventory.rerolls = 0
-    x0, y0, x1, y1 = STATIONS["ws_liege"].rect
-    run.player.x, run.player.y = (x0 + x1) / 2, (y0 + y1) / 2
-    run.interact_station()
-    assert run.menu_mode == "experiment" and len(set(run.experiment_offers)) == 3
-    assert run.reroll_experiments() is True and run.gold == 900
-    assert run.reroll_experiments() is True and run.gold == 700
-    chosen = run.experiment_offers[0]
-    assert run.pick_experiment(0) is True and chosen in run.perks
+    x0, y0, x1, _y1 = STATIONS["ws_liege"].rect
+    offers = [p for p in run.pickups if p.perk]
+    assert len({p.perk for p in offers}) == 3
+    assert all(x0 <= p.x <= x1 and p.y < y0 for p in offers), "above the couch"
+    reroll = next(p for p in run.pickups if p.reroll)
+    run.gold = reroll.price
+    run._pick_up(reroll)
+    assert run.gold == 0 and len([p for p in run.pickups if p.perk]) == 3
+    chosen = next(p for p in run.pickups if p.perk)
+    run._pick_up(chosen)
+    assert chosen.perk in run.perks and run.experiment_picked
+    assert not any(p.perk or p.reroll for p in run.pickups)
     assert run.pick_experiment(1) is False
+

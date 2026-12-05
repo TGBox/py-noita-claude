@@ -402,12 +402,12 @@ def _lockers(
     by a paper door towards the cave. Returns the floor centre inside each locker."""
     wide, high = LOCKER_SIZE
     found: list[tuple[int, int]] = []
-    for _ in range(4000):
+    for _ in range(12000):  # the sideways caves have fewer steep walls to hide them in
         if len(found) >= LOCKERS:
             break
         x, y = rng.randint(BORDER + 8, c.w - BORDER - wide - 8), rng.randint(40, c.h - 40 - high)
         box = (x - 2, y - 2, x + wide + 2, y + high + 2)
-        if any(abs(x - fx) < 150 and abs(y - fy) < 110 for fx, fy in found):
+        if any(abs(x - fx) < 120 and abs(y - fy) < 90 for fx, fy in found):
             continue
         if _in_rect(hall, x + wide // 2, y + high // 2, 30):
             continue

@@ -22,7 +22,7 @@ from tools.sprites_phase3 import build_phase3_sprites
 def test_u01_full_24_universe_catalog_and_workshop_invariants() -> None:
     catalog = all_catalog_universes()
     assert len(catalog) == 24
-    assert len(STATIONS) == 12
+    assert len(STATIONS) == 5  # cut back to the core in the playtest of 2026-12-05
     assert "ws_tv" in ALL_STATIONS
     assert "ws_statistik_wand" in ALL_STATIONS
     # Every alternate Cloita is a distinct character, never Klonita.

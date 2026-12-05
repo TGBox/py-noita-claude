@@ -1194,7 +1194,9 @@ class Run:
             self._collect_pearls(dt)
         leave = False
         if controls.pickup:
-            if self.in_workshop and self.menu_mode == "":
+            if self.in_workshop and self.menu_mode == "" and self.nearest_pickup() is not None:
+                self._pick_up_here()  # wares and bonuses on display come first
+            elif self.in_workshop and self.menu_mode == "":
                 self.interact_station()
             elif alive and self.try_interact_creature():
                 pass  # talked to the quest giver or bribed a bouncer
@@ -1863,6 +1865,8 @@ class Run:
         )
         if item.perk is not None:
             self.apply_perk(item.perk)
+            if self.in_workshop:
+                self.experiment_picked = True
             self.pickups = [i for i in self.pickups if i.perk is None and not i.reroll]
             self.events.append("perk")
             return
@@ -2179,11 +2183,55 @@ class Run:
             self.trader_offers[trader.key] = generate_offers(
                 trader, stage, self.rng, price_factor=self.price_factor
             )
+        # like Noita's Holy Mountain (playtest 2026-12-05): health, mana and charges are
+        # refilled on arrival, wares lie on pedestals, the bonus floats on the way out
+        self._refill_wands()
+        for wand in self.inventory.wands:
+            wand.refill_charges()
+        self._stock_workshop(stage)
+
+    def _stock_workshop(self, stage: int) -> None:
+        """Four spells and two wands on pedestals, three experiments above the couch and
+        the reroll beside it - all bought or taken with [E], nothing hides in a menu."""
+        from src.economy import module_price, weapon_price
+        from src.workshop import (
+            EXPERIMENT_SPOTS,
+            PEDESTAL_TOP,
+            REROLL_SPOT,
+            SPELL_PEDESTALS,
+            STATIONS,
+            WAND_PEDESTALS,
+        )
+
+        level = max(1, stage)
+        keys = [
+            random_block(self.rng, favoured=self.favoured_blocks, level=level)
+            for _ in SPELL_PEDESTALS
+        ]
+        if stage >= 2 and not any(CATALOG[k].rarity_tier == 3 for k in keys):
+            rare = [k for k, b in CATALOG.items() if b.rarity_tier == 3]  # X10: one rare one
+            keys[0] = self.rng.choice(rare)
+        y = PEDESTAL_TOP - 8
+        for x, key in zip(SPELL_PEDESTALS, keys, strict=True):
+            price = module_price(CATALOG[key].rarity_tier, stage, self.price_factor)
+            self.pickups.append(Pickup(x, y, block=key, price=price, floating=True))
+        for x in WAND_PEDESTALS:
+            wand = generate_wand(self.rng, level)
+            price = weapon_price(stage, self.price_factor)
+            self.pickups.append(Pickup(x, y, wand=wand, price=price, floating=True))
+        self._roll_experiments()
+        top = STATIONS["ws_liege"].rect[1] - 6  # within reach while walking past
+        for x, key in zip(EXPERIMENT_SPOTS, self.experiment_offers, strict=False):
+            self.pickups.append(Pickup(x, top, perk=key, floating=True))
+        if self.experiment_offers:
+            self.pickups.append(
+                Pickup(REROLL_SPOT, top, reroll=True, price=self.reroll_price, floating=True)
+            )
+        for item in self.pickups:
+            item.seen = True  # the shop is lit and on display
 
     def interact_station(self) -> None:
         """Interact with the nearest workshop station (Contract V18, Card E10)."""
-        from src.economy import ZAPF_PRICE
-        from src.flask import CAPACITY, Flask
         from src.workshop import station_at
 
         if not self.in_workshop or self.workshop_layout is None:
@@ -2194,34 +2242,7 @@ class Run:
             return
 
         key = st.key
-        if key == "ws_couch":
-            if not self.couch_used:
-                self.couch_used = True
-                heal_amount = self.player.body.max_hp * 0.35
-                self.player.body.hp = min(
-                    self.player.body.max_hp, self.player.body.hp + heal_amount
-                )
-                try:
-                    from src.klonita_lines import LINES
-
-                    lines = LINES.get("couch", ("Kuschelig hier!",))
-                    text = self.rng.choice(lines) if lines else "Kuschelig hier!"
-                except (ImportError, AttributeError, IndexError):
-                    text = "Kuschelig hier!"
-                self.messages.append(f"Klonita: {text}")
-        elif key == "ws_zapfhahn":
-            if self.flask is not None:
-                if self.gold >= ZAPF_PRICE:
-                    self.gold -= ZAPF_PRICE
-                    self.flask = Flask("fluxschnaps", CAPACITY)
-                    self.messages.append("Kolben mit Fluxschnaps gefüllt (-10 Gold).")
-                else:
-                    self.messages.append("Zu wenig Gold für Fluxschnaps.")
-        elif key == "ws_well":
-            if self.flask is not None:
-                self.flask = Flask("water", CAPACITY)
-                self.messages.append("Kolben kostenlos mit Wasser gefüllt.")
-        elif key == "ws_liege":
+        if key == "ws_liege":  # the same three experiments that float above it, as a list
             if not self.experiment_picked:
                 if not self.experiment_offers:
                     self._roll_experiments()
@@ -2234,72 +2255,10 @@ class Run:
         elif key == "ws_fabrikator":
             self.menu_mode = "fabricator"
             self.menu_index = 0
-        elif key == "ws_werkbank":
-            self.inventory_open = True
-        elif key == "ws_haendler":
-            if not self.active_traders:
-                # Default trader so workshop shop works even before first universe
-                from src.traders import TRADERS, generate_offers
-
-                default_trader = TRADERS["npc_magenhaendler"]
-                self.active_traders = [default_trader]
-                self.trader_offers[default_trader.key] = generate_offers(
-                    default_trader, 1, self.rng, price_factor=self.price_factor
-                )
-
-            # Pick the nearest trader on the trader slots
-            if len(self.active_traders) == 1:
-                self.selected_trader_key = self.active_traders[0].key
-            else:
-                slots = self.workshop_layout.trader_slots
-                px = self.player.x
-                d0 = abs(px - slots[0][0])
-                d1 = abs(px - slots[1][0])
-                idx = 0 if d0 <= d1 else 1
-                if idx < len(self.active_traders):
-                    self.selected_trader_key = self.active_traders[idx].key
-                else:
-                    self.selected_trader_key = self.active_traders[0].key
-            self.active_trader_key = self.selected_trader_key
-            self.selected_offer_index = 0
-            self.menu_index = 0
-            self.menu_mode = "trader"
         elif key == "ws_archiv":
             self.menu_mode = "archive"
         elif key == "ws_portal":
             self.menu_mode = "portal_select"
-        elif key in ("ws_automat", "ws_schiessstand") and not MINIGAMES_ENABLED:
-            name = "Physik-o-Mat" if key == "ws_automat" else "Schießstand"
-            self.messages.append(f"{name}: Außer Betrieb. Wird gerade umgebaut.")
-        elif key == "ws_automat":
-            from src.economy import PHYSIK_STAKE
-            from src.minigames.physik_o_mat import make_physik_puzzle
-
-            if "ws_automat" not in self.minigames_played and self.gold >= PHYSIK_STAKE:
-                self.gold -= PHYSIK_STAKE
-                self.minigames_played.add("ws_automat")
-                mg_seed = self.seed + len(self.minigames_played)
-                self.active_minigame = make_physik_puzzle(None, seed=mg_seed)
-                self.minigame_tool = getattr(self.active_minigame, "allowed_tools", ("blast",))[0]
-                self.menu_mode = "minigame"
-            elif "ws_automat" in self.minigames_played:
-                self.messages.append("Für diesen Besuch bereits gespielt.")
-            else:
-                self.messages.append("Zu wenig Gold für den Physik-o-Mat.")
-        elif key == "ws_schiessstand":
-            from src.economy import SCHIESS_STAKE
-            from src.minigames.schiessstand import SchiessstandMinigame
-
-            if "ws_schiessstand" not in self.minigames_played and self.gold >= SCHIESS_STAKE:
-                self.gold -= SCHIESS_STAKE
-                self.minigames_played.add("ws_schiessstand")
-                mg_seed = self.seed + len(self.minigames_played)
-                self.active_minigame = SchiessstandMinigame(seed=mg_seed)
-                self.menu_mode = "minigame"
-            elif "ws_schiessstand" in self.minigames_played:
-                self.messages.append("Für diesen Besuch bereits gespielt.")
-            else:
-                self.messages.append("Zu wenig Gold für den Schießstand.")
         elif key == "ws_shredder":
             cost = self.wanted.bribe_cost()
             if self.gold >= cost and self.wanted.level > 0.0:
@@ -2386,6 +2345,7 @@ class Run:
         perk_key = self.experiment_offers[index]
         self.apply_perk(perk_key)
         self.experiment_picked = True
+        self.pickups = [i for i in self.pickups if i.perk is None and not i.reroll]
         self.events.append("perk")
         return True
 
@@ -2407,6 +2367,10 @@ class Run:
             self.experiment_rerolls += 1
 
         self._roll_experiments()
+        spots = [(p.x, p.y) for p in self.pickups if p.perk]  # the floating ones follow
+        self.pickups = [p for p in self.pickups if not p.perk]
+        for (x, y), key in zip(spots, self.experiment_offers, strict=False):
+            self.pickups.append(Pickup(x, y, perk=key, floating=True, seen=True))
         self.events.append("pickup")
         return True
 

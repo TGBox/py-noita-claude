@@ -12,7 +12,7 @@ from src.workshop import ALL_STATIONS, PHASE3_STATIONS, STATIONS
 
 
 def test_o01_workshop_stations_keep_mvp_12_and_expose_phase3() -> None:
-    assert len(STATIONS) == 12
+    assert len(STATIONS) == 5  # cut back to the core in the playtest of 2026-12-05
     assert "ws_tv" in PHASE3_STATIONS
     assert "ws_statistik_wand" in PHASE3_STATIONS
     assert "ws_tv" in ALL_STATIONS
