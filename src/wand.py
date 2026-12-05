@@ -283,8 +283,6 @@ class _Draw:
                     seq_mods.append(cand)
                 if len(shots) >= MAX_SHOTS_PER_CAST:
                     break
-            self.drawn = len(self.blocks)
-            self.index = len(self.blocks)
             return shots[:MAX_SHOTS_PER_CAST]
 
         if proto == "zeta":
