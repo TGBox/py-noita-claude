@@ -53,19 +53,17 @@ def test_w01_haftmine_and_klebekugel() -> None:
 # W02 — Familien nur noch aus Blut, Glut, Feuer und Knochen
 # ---------------------------------------------------------------------------
 def test_w02_families_only_kept_elements() -> None:
-    from src.spells import BLOCKS, CATALOG, ELEMENTS, FAMILY_RARITY
+    # Superseded by the playtest of 2026-12-05: the generated families are gone entirely.
+    from src import spells
+    from src.spells import CATALOG
 
-    assert [key for _material, _stem, key in ELEMENTS] == list(KEPT_STEMS)
-    for block in BLOCKS:
-        if block.rarity != FAMILY_RARITY:
-            continue
-        assert not _materials(block) & (CLASSIC_MATERIALS | {"smoke"}), block.key
-        assert not block.key.startswith(tuple(f"kern_{s}" for s in REMOVED_STEMS)), block.key
-        assert not block.key.startswith(tuple(f"spur_{s}" for s in REMOVED_STEMS)), block.key
-    for stem in KEPT_STEMS:
-        assert f"kern_{stem}" in CATALOG
+    assert not hasattr(spells, "ELEMENTS") and not hasattr(spells, "FAMILY_RARITY")
+    for stem in (*KEPT_STEMS, *REMOVED_STEMS):
+        assert f"kern_{stem}" not in CATALOG
     for key in ("knochengeschoss", "glutbombe", "feuerwelle", "blutnadel", "spur_knochen"):
-        assert key in CATALOG and CATALOG[key].retired is False
+        assert key not in CATALOG
+    for key in ("tempo_1", "ring_8", "formation_bündel", "nerv_zeit_150"):
+        assert key not in CATALOG
 
 
 # ---------------------------------------------------------------------------
@@ -152,14 +150,12 @@ OLD_WORDS = re.compile(r"Drüse|Sekret|Mutation|\bNerv\b|-Nerv\b")
 
 def test_w07_category_names_and_family_texts() -> None:
     from src.loot import Pickup
-    from src.spells import BLOCKS, FAMILY_RARITY, Category
+    from src.spells import BLOCKS, Category
 
     assert [c.value for c in Category] == ["Geschoss", "Aufsatz", "Zünder", "Füllung"]
     for block in BLOCKS:
-        if block.rarity == FAMILY_RARITY:
-            text = f"{block.name_de} {block.description_de}"
-            assert not OLD_WORDS.search(text), (block.key, text)
-    assert "Zuckender Zeitzünder" in {b.name_de for b in BLOCKS}
+        text = f"{block.name_de} {block.description_de}"
+        assert not OLD_WORDS.search(text), (block.key, text)
     assert Pickup(0, 0, block="funke").label_de.startswith("Geschoss: ")
 
 

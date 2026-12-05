@@ -151,7 +151,9 @@ class TestDeck(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(len(w.cast()), 1)
             w.cooldown = w.recharge_left = 0.0
-        self.assertFalse(CATALOG["knochengeschoss"].retired or CATALOG["glutbombe"].retired)
+        # the generated families are gone (playtest 2026-12-05)
+        self.assertNotIn("knochengeschoss", CATALOG)
+        self.assertNotIn("glutbombe", CATALOG)
 
     def test_unaffordable_blocks_are_skipped(self) -> None:
         cost = CATALOG["gallenblase"].mana
@@ -234,7 +236,8 @@ class TestCharges(unittest.TestCase):
 
 class TestFamilies(unittest.TestCase):
     def test_noita_sized_pool(self) -> None:
-        self.assertGreaterEqual(len(BLOCKS), 200)  # Classic families removed (Phase W)
+        # generated families removed (playtest 2026-12-05): only hand-made spells remain
+        self.assertGreaterEqual(len(BLOCKS), 120)
         names = [b.name_de for b in BLOCKS]
         self.assertEqual(len(names), len(set(names)))
 
@@ -249,16 +252,17 @@ class TestFamilies(unittest.TestCase):
         self.assertGreater(hand_made, 1500)
 
     def test_timed_nerves_release_at_their_delay(self) -> None:
-        from src.projectiles import ProjectileSystem
+        from src.projectiles import TIMER_DELAY, ProjectileSystem
         from src.world import World
 
-        slow = Wand(WandSpec("t", ("nerv_zeit_150", "leuchtkugel", "nadel")))
+        slow = Wand(WandSpec("t", ("nerv_zeit", "leuchtkugel", "nadel")))
+        delay = CATALOG["nerv_zeit"].timer or TIMER_DELAY
         system = ProjectileSystem()
         world = World(1200, 200, seed=1)
         system.spawn(slow.cast(), 100, 100, 0.0)
-        for _ in range(int(1.2 * 60)):
+        for _ in range(int((delay - 0.1) * 60)):
             system.update(world, 1 / 60, (0, 0))
         self.assertFalse(any(p.form.key == "nadel" for p in system.items))
-        for _ in range(int(0.5 * 60)):
+        for _ in range(int(0.3 * 60)):
             system.update(world, 1 / 60, (0, 0))
         self.assertTrue(any(p.form.key == "nadel" for p in system.items))

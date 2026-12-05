@@ -578,15 +578,15 @@ RANGED_ARMS: dict[str, tuple[tuple[tuple[str, ...], ...], float, float, int]] = 
     "confetti": ((("knochensplitter",), ("nadelregen",)), 1.9, 300, 0),
     "resin": ((("klumpen",), ("faecher", "klumpen", "klumpen", "klumpen", "klumpen", "klumpen")),
               2.2, 330, 0),
-    "spore": ((("blutkugel",), ("doppel", "blutkugel", "blutkugel")), 2.2, 320, 0),
-    "bubble": ((("tempo_1", "funke"),), 2.4, 300, 0),
+    "spore": ((("klumpen",), ("doppel", "klumpen", "klumpen")), 2.2, 320, 0),
+    "bubble": ((("funke",),), 2.4, 300, 0),
     "shock": ((("nervenstrom",),), 2.2, 320, 0),
     "bomb": ((("gallenblase",), ("dreifach", "funke", "funke", "funke")), 1.7, 420, 0),
     "stamp_death": ((("flux_rakete",), ("dreifach", "nadel", "nadel", "nadel")), 1.5, 520, 0),
     "candy_burst": ((("nadelregen",), ("gallenblase",), ("funke",)), 1.5, 480, 0),
     "acid_cone": ((("faecher", "klumpen", "klumpen", "klumpen", "klumpen", "klumpen"),
                    ("beschleunigung", "nadel")), 1.6, 460, 0),
-    "soundwave": ((("blutwelle",), ("dreifach", "funke", "funke", "funke")), 1.5, 500, 0),
+    "soundwave": ((("blutstrahl",), ("dreifach", "funke", "funke", "funke")), 1.5, 500, 0),
     # the evil selves and the Ober-Cloita
     "beam": ((("beschleunigung", "sprengkraft", "nadelregen"), ("dreifach", "nadel", "nadel", "nadel")),
              1.2, 560, 0),
@@ -607,14 +607,14 @@ SPECIES_ARMS: dict[str, dict[str, Any]] = {
     # mid-bosses and bosses without any attack of their own
     "aktenwolf": {"melee_damage": 14, "melee_cooldown": 0.7, "jump_speed": 210},
     "glockenwaechter": {
-        "melee_damage": 12, "patterns": (("blutwelle",), ("funke",)), "ranged_cooldown": 2.0,
+        "melee_damage": 12, "patterns": (("blutstrahl",), ("funke",)), "ranged_cooldown": 2.0,
         "ranged_range": 420, "radial": 6,
     },
     "sporenherz": {
-        "patterns": (("blutkugel",),), "ranged_cooldown": 2.6, "ranged_range": 400, "radial": 6,
+        "patterns": (("klumpen",),), "ranged_cooldown": 2.6, "ranged_range": 400, "radial": 6,
     },
     "weltenherz": {
-        "melee_damage": 16, "patterns": (("blutkugel",), ("blutwelle",)), "ranged_cooldown": 2.2,
+        "melee_damage": 16, "patterns": (("klumpen",), ("blutstrahl",)), "ranged_cooldown": 2.2,
         "ranged_range": 520, "radial": 8,
     },
     "dj_myzel": {

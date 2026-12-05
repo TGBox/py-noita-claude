@@ -69,15 +69,10 @@ def test_a02_spells_rarity_tiers_and_aliases() -> None:
     active = {k for k, b in BLOCKS.items() if not getattr(b, "retired", False)}
     assert (t1 | t2 | t3) == active
 
-    from src.spells import FAMILY_RARITY, TIER3_BLOCKS
+    from src.spells import TIER3_BLOCKS
 
     assert BLOCKS["funke"].rarity_tier == 1
     assert all(BLOCKS[k].rarity_tier == 3 for k in TIER3_BLOCKS)
-    assert all(
-        b.rarity_tier == 2
-        for b in BLOCKS.values()
-        if b.rarity == FAMILY_RARITY and b.key not in TIER3_BLOCKS
-    )
 
     assert MODULE_ALIASES["flux_funke"] == "funke"
     assert MODULE_ALIASES["nadelschuss"] == "nadel"

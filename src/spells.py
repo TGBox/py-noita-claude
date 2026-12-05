@@ -474,112 +474,9 @@ BLOCKS: tuple[Block, ...] = (
     ),
 )  # fmt: skip
 
-# Families: every basic shape in every element, tiers of each mutation, formations
-# and timed nerves - Noita's way of filling the spell pool with variations to combine.
-ELEMENTS = (
-    ("blood", "Blut", "blut"), ("magma", "Glut", "glut"), ("fire", "Feuer", "feuer"),
-    ("bone", "Knochen", "knochen"),
-)  # fmt: skip
-FAMILY_RARITY = 0.3
-
-# (key suffix, German suffix, description, Block fields)
-SHAPES = (
-    ("tropfen", "tropfen", "Ein schneller Tropfen {n}.", {"damage": 3, "speed": 480, "gravity": 120, "lifetime": 0.8, "splash": 2, "mana": 4}),
-    ("kugel", "kugel", "Eine Kugel, die im Bogen fliegt und zu {n} zerplatzt.", {"damage": 6, "speed": 260, "gravity": 300, "lifetime": 2.0, "splash": 6, "mana": 10}),
-    ("bombe", "bombe", "Prallt ab und platzt nach kurzer Zeit zu viel {n}.", {"speed": 220, "gravity": 380, "lifetime": 1.6, "blast": 10, "bounces": 2, "splash": 9, "mana": 30, "cast_delay": 0.3}),
-    ("regen", "regen", "Sechs Tropfen {n} im hohen Bogen.", {"damage": 2, "speed": 280, "gravity": 420, "lifetime": 1.8, "splash": 2, "pellets": 6, "mana": 14}),
-    ("strahl", "strahl", "Fliegt schnurgerade und weit, dann {n}.", {"damage": 4, "speed": 420, "lifetime": 1.5, "splash": 3, "mana": 8}),
-    ("bohrer", "bohrer", "Bohrt sich durch Gewebe und hinterlässt {n}.", {"damage": 3, "speed": 280, "lifetime": 0.6, "digs": 3, "splash": 3, "mana": 16}),
-    ("sucher", "sucher", "Sucht den Mauszeiger und bringt {n}.", {"damage": 5, "speed": 300, "lifetime": 2.0, "splash": 3, "homing": True, "mana": 14}),
-    ("splitter", "splitter", "Acht kurze Splitter, jeder mit etwas {n}.", {"damage": 2, "speed": 560, "gravity": 100, "lifetime": 0.35, "splash": 1, "pellets": 8, "mana": 16}),
-    ("mine", "mine", "Bleibt liegen und platzt zu {n}, wenn etwas naht.", {"speed": 160, "gravity": 480, "lifetime": 10.0, "blast": 6, "bounces": 1, "splash": 7, "mine": True, "mana": 20}),
-    ("saege", "säge", "Eine kreisende Klinge, die {n} verspritzt.", {"damage": 7, "speed": 220, "lifetime": 2.5, "ricochet": 6, "pierce": True, "splash": 2, "mana": 22}),
-    ("welle", "welle", "Eine träge Welle, die viel {n} bringt.", {"damage": 2, "speed": 120, "lifetime": 3.0, "splash": 10, "mana": 18}),
-    ("geschoss", "geschoss", "Schwer und schnell, mit einem Kern aus {n}.", {"damage": 14, "speed": 600, "gravity": 60, "lifetime": 0.9, "splash": 1, "mana": 12}),
-    ("blase", "blase", "Steigt nach oben und platzt zu {n}.", {"damage": 3, "speed": 140, "gravity": -160, "lifetime": 2.5, "splash": 7, "mana": 10}),
-    ("nadel", "nadel", "Eine durchschlagende Nadel, getränkt in {n}.", {"damage": 6, "speed": 700, "gravity": 30, "lifetime": 0.6, "pierce": True, "splash": 1, "mana": 9}),
-    ("kette", "kette", "Springt von Kreatur zu Kreatur und hinterlässt {n}.", {"damage": 7, "speed": 600, "lifetime": 0.6, "chain": 2, "splash": 2, "mana": 20}),
-    ("schauer", "schauer", "Zwölf winzige Tropfen {n}, weit gestreut.", {"damage": 1, "speed": 380, "gravity": 260, "lifetime": 1.2, "splash": 1, "pellets": 12, "mana": 18}),
-    ("klinge", "klinge", "Eine kurze, scharfe Klinge aus {n} für den Nahkampf.", {"damage": 18, "speed": 500, "lifetime": 0.15, "pierce": True, "splash": 2, "mana": 10}),
-    ("leuchte", "leuchte", "Leuchtet lange und tropft schließlich {n}.", {"speed": 90, "gravity": -6, "lifetime": 10.0, "light": 100.0, "bounces": 4, "splash": 4, "mana": 12}),
-)  # fmt: skip
-
-
-def _families() -> list[Block]:
-    out: list[Block] = []
-    for material, stem, key in ELEMENTS:
-        name_case = stem
-        taken = {b.key for b in BLOCKS} | {b.name_de for b in BLOCKS}
-        for suffix, word, text, fields in SHAPES:
-            fields = dict(fields)
-            mana = fields.pop("mana")
-            delay = fields.pop("cast_delay", 0.1)
-            if f"{key}{suffix}" in taken or f"{stem}{word}" in taken:
-                continue  # a hand-made block of that name exists already
-            out.append(Block(
-                f"{key}{suffix}", f"{stem}{word}", Category.FORM, mana=mana, cast_delay=delay,
-                description_de=text.format(n=name_case), default_material=material,
-                rarity=FAMILY_RARITY, **fields,
-            ))  # fmt: skip
-        out.append(Block(
-            f"kern_{key}", f"{stem}kern", Category.MODIFIER, mana=4,
-            description_de=f"Das nächste Geschoss trägt {stem} in sich.", material=material,
-            rarity=FAMILY_RARITY,
-        ))  # fmt: skip
-    for material, stem, key in ELEMENTS:
-        if not any(b.trail == material for b in BLOCKS):
-            out.append(Block(
-                f"spur_{key}", f"{stem}spur", Category.MODIFIER, mana=6,
-                description_de=f"Nächstes Geschoss zieht eine Spur aus {stem}.", trail=material,
-                rarity=FAMILY_RARITY,
-            ))  # fmt: skip
-    roman = ("I", "II", "III", "IV")
-    tiers = (
-        ("tempo", "Tempo", "Fluggeschwindigkeit ×{v}", "speed_factor", (0.5, 1.25, 1.6, 2.0)),
-        ("wucht", "Wucht", "+{v} Schaden", "damage_bonus", (3.0, 9.0, 15.0, 25.0)),
-        ("sprengsatz", "Sprengsatz", "+{v} Explosionsradius", "blast_bonus", (2, 5, 8, 16)),
-        ("dauer", "Dauer", "Flugzeit ×{v}", "lifetime_factor", (0.3, 0.75, 1.25, 3.0)),
-        ("schwere", "Schwere", "Schwerkraft ×{v}", "gravity_factor", (0.0, 0.25, 2.0, 5.0)),
-        ("federung", "Federung", "+{v} Abpraller", "bounce_bonus", (1, 2, 4, 10)),
-        ("zittern", "Zittern", "±{v} rad Streuung", "spread_bonus", (0.1, 0.2, 0.6)),
-        ("eile", "Eile", "{v} s Zauberpause", "cast_delay", (-0.05, -0.1, -0.25)),
-        ("nachwuchs", "Nachwuchs", "{v} s Nachladen", "recharge_bonus", (-0.1, -0.2, -0.5)),
-        ("blutopfer", "Blutopfer", "gibt {v} Mana zurück", "mana", (-10.0, -20.0, -45.0)),
-    )
-    for key, name, text, field, values in tiers:
-        for i, value in enumerate(values):
-            fields = {field: value}
-            mana = 2 + 3 * i
-            if field == "mana":
-                mana, fields = value, {}
-            out.append(Block(
-                f"{key}_{i + 1}", f"{name} {roman[i]}", Category.MODIFIER, mana=mana,
-                description_de=f"Nächstes Geschoss: {text.format(v=value)}.", rarity=FAMILY_RARITY,
-                **fields,
-            ))  # fmt: skip
-    for count in (3, 4, 5, 6, 8, 10, 12):
-        out.append(Block(
-            f"ring_{count}", f"{count}er-Ring", Category.MODIFIER, mana=2 + count,
-            cast_delay=0.05 * count / 2,
-            description_de=f"Zieht {count} Gruppen und verschießt sie im Kreis.",
-            multicast=count, formation=6.283185 / count, rarity=FAMILY_RARITY,
-        ))  # fmt: skip
-    for count, spread, name in ((2, 0.6, "Zange"), (7, 0.25, "Weiter Fächer"), (5, 0.06, "Bündel")):
-        out.append(Block(
-            f"formation_{name.lower().replace(' ', '_')}", name, Category.MODIFIER, mana=3 + count,
-            description_de=f"Zieht {count} Gruppen in dieser Formation.", multicast=count,
-            formation=spread, rarity=FAMILY_RARITY,
-        ))  # fmt: skip
-    for delay, name in ((0.15, "Zuckender"), (0.8, "Träger"), (1.5, "Schlafender")):
-        out.append(Block(
-            f"nerv_zeit_{int(delay * 100)}", f"{name} Zeitzünder", Category.TRIGGER, mana=6,
-            description_de=f"Setzt die nächste Gruppe nach {delay:g} s frei.",
-            trigger=Trigger.TIMER, timer=delay, rarity=FAMILY_RARITY,
-        ))  # fmt: skip
-    return out
-
-
-BLOCKS = BLOCKS + tuple(_families())
+# The generated element families (Bluttropfen, Glutregen, Tempo I-IV, 8er-Ring, ...) are gone
+# (playtest 2026-12-05): they filled the bag with near-identical copies of the hand-made
+# spells. Old saves holding them simply drop those modules (see Run._item_from_data).
 
 
 _SAW = next(b for b in BLOCKS if b.key == "knochensaege")
@@ -750,7 +647,7 @@ def _tier(block: Block) -> int:
         return 3
     if block in NOITA_BLOCKS:
         return 2 if block.mana >= 30 else 1
-    return 2 if block.rarity == FAMILY_RARITY else 1
+    return 1
 
 
 BLOCKS = tuple(replace(b, rarity_tier=_tier(b)) for b in BLOCKS)
