@@ -21,6 +21,12 @@ MULTICAST_SPREAD = 0.14  # radians between the shots of one multicast
 SPLIT_SPREAD = 0.06  # radians between cloned shots of a splitter
 MAX_RECURSION_DEPTH = 8
 MAX_SHOTS_PER_CAST = 24
+STATIC_SPEED = 60.0  # forms this slow (or mines) count as "static" for Protocol Sigma
+
+
+def is_static_form(block: Block) -> bool:
+    """Mines and slow forms count as "static" for Protocol Sigma."""
+    return block.category is Category.FORM and (block.mine or block.speed <= STATIC_SPEED)
 
 
 @dataclass(frozen=True)
@@ -231,7 +237,7 @@ class _Draw:
     def _apply_protocol(
         self, block: Block, modifiers: list[Block], depth: int
     ) -> list[Shot]:
-        """Execute Copy Protocols Alpha, Gamma, Tau, Omega, Zeta (H02)."""
+        """Execute Copy Protocols Alpha, Gamma, Tau, Omega, Zeta, Phi, Sigma (H02, X12)."""
         next_depth = depth + 1
         if next_depth > MAX_RECURSION_DEPTH:
             self.cutoff_triggered = True
@@ -284,6 +290,18 @@ class _Draw:
                 if len(shots) >= MAX_SHOTS_PER_CAST:
                     break
             return shots[:MAX_SHOTS_PER_CAST]
+
+        if proto in ("phi", "sigma"):
+            # copies of every form (Sigma: every static one) in the wand, no charges used
+            copies = [
+                Shot(cand, tuple(modifiers), [])
+                for cand in (self.blocks[pos] for pos in self.order)
+                if cand.category is Category.FORM and (proto == "phi" or is_static_form(cand))
+            ]
+            if len(copies) > 1:
+                for idx, shot in enumerate(copies):
+                    shot.angle_offset += (idx - (len(copies) - 1) / 2) * MULTICAST_SPREAD
+            return copies[:MAX_SHOTS_PER_CAST]
 
         if proto == "zeta":
             foreign_forms = [
