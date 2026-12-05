@@ -2550,9 +2550,11 @@ class Run:
         spawn: tuple[int, int],
         min_dist: float = 0.0,
         max_dist: float = float("inf"),
+        room: tuple[int, int] = (24, 30),
     ) -> tuple[int, int] | None:
-        """A floor point with room for a large body above it, at a distance from spawn."""
+        """A floor point with ``room`` (width, height) free above it, at a distance from spawn."""
         w = self.world
+        rw, rh = room
         for _ in range(600):
             x = rng.randint(40, w.width - 40)
             y = rng.randint(40, w.height - 40)
@@ -2560,7 +2562,7 @@ class Run:
                 continue
             while y < w.height - 3 and w.get(x, y + 1) == mat.AIR:
                 y += 1
-            if not w.rect_blocked(x, y + 1, 1, 1) or w.rect_blocked(x - 12, y - 30, 24, 30):
+            if not w.rect_blocked(x, y + 1, 1, 1) or w.rect_blocked(x - rw // 2, y - rh, rw, rh):
                 continue
             if min_dist <= math.dist((x, y), spawn) <= max_dist:
                 return (x, y)
@@ -2778,8 +2780,8 @@ class Run:
         self.player.place(*self.level.spawn)
         self.player.hp = self.player.max_hp
         spec = SPECIES[species]
-        ax, ay = self.level.arena or (self.world.width // 2, self.world.height // 2)
-        boss = self.enemies.spawn(species, ax - spec.width // 2, ay - spec.height // 2)
+        bx, by = evil_homes.boss_spot(self.world, (spec.width, spec.height))
+        boss = self.enemies.spawn(species, bx, by)
         boss.max_hp = boss.hp = float(EVIL_HP[species])
         self.boss_script = make_boss_script(boss)
         self.in_final = True
@@ -2898,18 +2900,25 @@ class Run:
         if not self.multiverse or self.in_workshop:
             return
         species = echo_for_depth(self, len(self.plan.chosen))
-        spot = self.level.secret
         if species is None:
             return
-        if spot is None:  # no secret room in this terrain: somewhere far from the start
+        spec = SPECIES[species]
+        # Not in the sealed secret room (playtest 2026-12-05: she stood stuck in it and
+        # could neither move nor hit): an open floor with room to fight, far from the start,
+        # and a way there for both of them.
+        rng = random.Random(self.seed * 59 + self.depth_index)
+        spot = None
+        for share, (extra_w, extra_h) in ((0.3, (40, 24)), (0.2, (20, 12)), (0.1, (8, 4))):
             spot = self._open_spot(
-                random.Random(self.seed * 59 + self.depth_index), self.level.spawn,
-                min_dist=self.world.width * 0.3,
+                rng, self.level.spawn, min_dist=self.world.width * share,
+                room=(spec.width + extra_w, spec.height + extra_h),
             )  # fmt: skip
+            if spot is not None:
+                break
         if spot is None:
             return
-        spec = SPECIES[species]
-        echo = self.enemies.spawn(species, spot[0] - spec.width // 2, spot[1] - spec.height // 2)
+        ensure_path(self.world, self.level.spawn, (spot[0], spot[1] - spec.height // 2))
+        echo = self.enemies.spawn(species, spot[0] - spec.width // 2, spot[1] - spec.height)
         echo.echo = True
         echo.max_hp = echo.hp = EVIL_HP[species] * ECHO_HP_FACTOR
         script = make_boss_script(echo)
@@ -2924,13 +2933,17 @@ class Run:
         y: float,
         ttl: float = 3.0,
         color: tuple[int, int, int] = (235, 225, 255),
+        *,
+        urgent: bool = False,
     ) -> None:
         """Show a speech bubble above (x, y) (Contract V22, Card F14).
 
-        At most 60 characters, at most three bubbles, and one per speaker every 8 s."""
+        At most 60 characters, at most three bubbles, and one per speaker every 8 s
+        (Klonita: every 30 s, unless ``urgent`` - an answer to [K] or a boss moment)."""
         now = float(self.stats.get("time", 0.0))
         last = self._say_clock.get(speaker)
-        if last is not None and now - last < SAY_INTERVAL and now >= last:
+        gap = KLONITA_SAY_INTERVAL if speaker == "Klonita" and not urgent else SAY_INTERVAL
+        if last is not None and now - last < gap and now >= last:
             return
         self._say_clock[speaker] = now
         if len(text) > SAY_MAX_CHARS:
@@ -2969,7 +2982,10 @@ class Run:
                 topic = "called" if state == "follow" else "dismissed"
                 if state == "follow":
                     klonita.x, klonita.y = self.player.center
-                self.say("Klonita", line_for(topic, self.klonita_rng), klonita.x, klonita.y - 10)
+                self.say(
+                    "Klonita", line_for(topic, self.klonita_rng), klonita.x, klonita.y - 10,
+                    urgent=True,
+                )
         if not self.multiverse:
             return  # the classic descent has no companion (she lives in the workshop)
         if self.in_workshop:  # she rests on the couch (V18); only her tip quirk may fire
@@ -3450,6 +3466,7 @@ FIREBREAK_THICKNESS = universe_features.FIREBREAK_THICKNESS
 NATIVES_PER_SPECIES = 6  # natives of each species per universe level (before area scaling)
 BOSS_LINE_TIME = 4.0  # seconds a boss line stays on screen
 SAY_INTERVAL = 8.0  # seconds between two bubbles of the same speaker (V22)
+KLONITA_SAY_INTERVAL = 30.0  # she talks much less on her own (playtest 2026-12-05)
 SAY_MAX_CHARS = 60
 SAY_MAX_BUBBLES = 3
 LOW_HP_SHARE = 0.25  # Klonita worries below this (auto trigger)

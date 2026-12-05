@@ -407,7 +407,7 @@ class OberCloitaBossScript(BossScript):
         if new_phase == 2:
             self.hug_timer = self.HUG_TIME
             cx, cy = self.boss.center
-            run.say("Klonita", "Ich halte sie! Jetzt!", cx, cy - self.boss.height)
+            run.say("Klonita", "Ich halte sie! Jetzt!", cx, cy - self.boss.height, urgent=True)
 
     def on_death(self, run: Run) -> None:
         run.boss_line("Die Ober-Cloita fällt. Die Splitter erinnern sich.")

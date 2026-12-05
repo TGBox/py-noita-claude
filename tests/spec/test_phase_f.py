@@ -213,7 +213,7 @@ def test_f13_klonita_assists_and_quirks() -> None:
     hp_before = run.player.body.hp
     k.update(0.016, run)
     assert run.player.body.hp == hp_before + 15.0
-    assert k.cooldowns["snack"] == 45.0
+    assert k.cooldowns["snack"] == 90.0  # playtest 2026-12-05: was 45
 
     k.cooldowns["snack"] = 0.0
     run.boss_script = object()

@@ -171,6 +171,20 @@ _BUILDERS = {
 }
 
 
+def boss_spot(world: World, size: tuple[int, int]) -> tuple[int, int]:
+    """Top-left corner for a boss of ``size`` standing on the hall floor, as close to the
+    middle as the pillars allow (playtest 2026-12-05: she was stuck in a pillar's gap)."""
+    x0, _y0, x1, y1 = _hall(world)
+    w, h = size
+    centre = (x0 + x1) // 2
+    for shift in range(0, (x1 - x0) // 2, 4):
+        for x in (centre + shift, centre - shift):
+            left = x - w // 2
+            if not world.rect_blocked(left - 6, y1 - h - 6, w + 12, h + 6):
+                return (left, y1 - h - 1)
+    return (centre - w // 2, y1 - h - 1)
+
+
 def generate_evil_home(world: World, species: str, seed: int) -> Level:
     """Build the home world of ``species`` (one of EVIL_SELVES); activates its material set."""
     if species not in _BUILDERS:

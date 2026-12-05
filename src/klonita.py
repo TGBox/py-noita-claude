@@ -54,14 +54,15 @@ FOLLOW_OFFSET = (-18.0, -10.0)  # behind and above the player
 FOLLOW_RESPONSE = 4.0  # 1/s, how fast she closes the gap
 TELEPORT_DISTANCE = 220.0
 ASSIST_TIME = 0.4  # how long the "assist"/"quirk" pose is held
+# a helper, not a second gunner (playtest 2026-12-05: far too strong, far too busy)
 COOLDOWNS: dict[str, float] = {
-    "shield": 18.0, "snack": 45.0, "spark": 4.5, "cleanse": 22.0, "point": 60.0, "carry": 30.0,
+    "shield": 45.0, "snack": 90.0, "spark": 12.0, "cleanse": 45.0, "point": 60.0, "carry": 30.0,
 }  # fmt: skip
 SHIELD_RADIUS = 28.0
 SNACK_BELOW = 0.35
 SNACK_HEAL = 15.0
 SPARK_RANGE = 90.0
-SPARK_DAMAGE = 6.0
+SPARK_DAMAGE = 3.0
 POINT_TIME = 3.0
 CARRY_REACH_X = 200.0
 HUG_CALM = 0.5
@@ -296,11 +297,11 @@ class Klonita:
         if self.cooldowns["point"] > 0:
             return None
         targets: list[tuple[float, float]] = []
-        secret = getattr(run.level, "secret", None)
-        if secret is not None:
-            targets.append((float(secret[0]), float(secret[1])))
         for item in run.pickups:
-            if getattr(item, "kind", "") in ("life_capsule", "heart", "memory_shard"):
+            # the secret room's eye only while it still lies there (playtest 2026-12-05)
+            if getattr(item, "eye", False) or getattr(item, "kind", "") in (
+                "life_capsule", "heart", "memory_shard"
+            ):
                 targets.append((float(item.x), float(item.y)))
         near = [t for t in targets if _dist(self.x, self.y, *t) <= POINT_RADIUS]
         if not near:

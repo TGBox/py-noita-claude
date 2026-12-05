@@ -1,0 +1,75 @@
+"""Regressions from the playtest of 2026-12-05."""
+
+from __future__ import annotations
+
+import math
+
+
+def test_echo_waits_in_the_open_not_in_the_secret_room(monkeypatch) -> None:
+    import src.run as run_module
+    from src.run import Run
+
+    run = Run(seed=5)
+    run.multiverse = True
+    run.in_workshop = False
+    run.enemies.creatures.clear()
+    monkeypatch.setattr(run_module, "echo_for_depth", lambda _run, _depth: "boese_kaiserin")
+    run._spawn_echo()
+    echoes = [c for c in run.enemies.creatures if getattr(c, "echo", False)]
+    assert len(echoes) == 1
+    echo = echoes[0]
+    w, h = echo.spec.width, echo.spec.height
+    assert not run.world.rect_blocked(int(echo.x), int(echo.y), w, h)
+    # room to move: free cells beside her, not a sealed pocket her own size
+    assert not run.world.rect_blocked(int(echo.x) - 4, int(echo.y) - 4, w + 8, h + 4)
+    if run.level.secret is not None:
+        assert math.dist(echo.center, run.level.secret) > 60
+
+
+def test_evil_home_boss_stands_free_on_the_floor() -> None:
+    from src.enemies import SPECIES
+    from src.universes.gen import evil_homes
+    from src.world import World
+
+    for species in ("boese_kaiserin", "boese_gute", "boese_omega"):
+        world = World(*evil_homes.HOME_SIZE, seed=1)
+        evil_homes.generate_evil_home(world, species, 3)
+        spec = SPECIES[species]
+        x, y = evil_homes.boss_spot(world, (spec.width, spec.height))
+        assert not world.rect_blocked(x - 4, y, spec.width + 8, spec.height)
+        assert world.rect_blocked(x, y + spec.height, spec.width, 2)  # stands on something
+
+
+def test_klonita_points_only_at_eyes_still_lying_there() -> None:
+    import dataclasses
+
+    from src.klonita import Klonita
+    from src.loot import Pickup
+    from src.run import Run
+
+    run = Run(seed=16)
+    run.enemies.creatures.clear()
+    run.pickups.clear()
+    secret = (int(run.player.x) + 80, int(run.player.y))
+    run.level = dataclasses.replace(run.level, secret=secret)
+    k = Klonita(x=run.player.x, y=run.player.y)
+    assert k.helper_point(run) is None  # the eye was already taken
+    run.pickups.append(Pickup(secret[0], secret[1] + 2, eye=True, floating=True))
+    assert k.helper_point(run) == (secret[0], secret[1] + 2)
+
+
+def test_klonita_talks_rarely_but_answers_k() -> None:
+    from src.run import KLONITA_SAY_INTERVAL, Run
+
+    run = Run(seed=3)
+    run.bubbles.clear()
+    run.stats["time"] = 100.0
+    run.say("Klonita", "eins", 0, 0)
+    run.stats["time"] = 100.0 + 10.0
+    run.say("Klonita", "zwei", 0, 0)
+    assert [b.text for b in run.bubbles] == ["eins"]
+    run.say("Klonita", "gerufen", 0, 0, urgent=True)
+    assert run.bubbles[-1].text == "gerufen"
+    run.stats["time"] = 110.0 + KLONITA_SAY_INTERVAL
+    run.say("Klonita", "drei", 0, 0)
+    assert run.bubbles[-1].text == "drei"
