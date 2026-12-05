@@ -159,7 +159,10 @@ class _Draw:
                 if block.copy_protocol == "mu":
                     modifiers.extend(self._gather_mu_modifiers())
                     continue
-                return self._apply_protocol(block, modifiers, depth)
+                copied = self._apply_protocol(block, modifiers, depth)
+                if copied or self.cutoff_triggered:
+                    return copied
+                continue  # nothing to copy (Zeta without a second wand, ...): draw on
             if block.split_count > 0:
                 return self._apply_split(block, modifiers, depth)
             if block.multicast:
@@ -215,6 +218,9 @@ class _Draw:
             if block.copy_protocol == "mu":
                 return []
             return self._apply_protocol(block, modifiers, depth)
+        if not block.split_count and not block.multicast:
+            # a copied modifier, payload or trigger works on the next drawn form, as in Noita
+            return self.group((*modifiers, block), depth)
         if block.split_count > 0:
             limit = min(MAX_RECURSION_DEPTH, block.split_max_depth or MAX_RECURSION_DEPTH)
             if depth + 1 > limit:
