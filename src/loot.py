@@ -39,15 +39,26 @@ CATEGORY_WEIGHTS = {
 
 
 KNOWN_BONUS = 2.5  # blocks from the Kodex are this much likelier in the shop
+RARE_DEPTH_BONUS = 0.6  # tier-3 blocks gain this much weight per level beyond the first
 
 
 def random_block(
-    rng: random.Random, category: Category | None = None, favoured: Collection[str] = ()
+    rng: random.Random,
+    category: Category | None = None,
+    favoured: Collection[str] = (),
+    level: int = 1,
 ) -> str:
-    """Pick a block key, weighted by category; ``favoured`` blocks come up more often."""
+    """Pick a block key, weighted by category; ``favoured`` blocks come up more often.
+
+    Rare (tier 3) blocks get likelier the deeper the ``level``.
+    """
     pool = [b for b in BLOCKS if (category is None or b.category is category) and not b.retired]
+    rare_factor = 1 + RARE_DEPTH_BONUS * (max(1, level) - 1)
     weights = [
-        CATEGORY_WEIGHTS[b.category] * b.rarity * (KNOWN_BONUS if b.key in favoured else 1.0)
+        CATEGORY_WEIGHTS[b.category]
+        * b.rarity
+        * (KNOWN_BONUS if b.key in favoured else 1.0)
+        * (rare_factor if b.rarity_tier == 3 else 1.0)
         for b in pool
     ]
     return rng.choices(pool, weights)[0].key
@@ -74,8 +85,8 @@ def generate_wand(rng: random.Random, level: int = 1) -> WandSpec:
         recharge = round(recharge * 0.8, 2)
 
     filled = rng.randint(1, max(1, capacity - 1))
-    keys = [random_block(rng, Category.FORM)]
-    keys += [random_block(rng) for _ in range(filled - 1)]
+    keys = [random_block(rng, Category.FORM, level=level)]
+    keys += [random_block(rng, level=level) for _ in range(filled - 1)]
     rng.shuffle(keys)
     # a wand can always afford its own most expensive block (big spells cost up to 250)
     mana_max = max(mana_max, round(1.3 * max(CATALOG[key].mana for key in keys)))
@@ -291,7 +302,7 @@ def cocoon_loot(rng: random.Random, x: float, y: float, level: int) -> list[Pick
         elif roll < 0.45:
             items.append(Pickup(x, y, heart=HEART_BONUS))
         else:
-            items.append(Pickup(x, y, block=random_block(rng)))
+            items.append(Pickup(x, y, block=random_block(rng, level=level)))
     for item in items:
         item.vy = -rng.uniform(80, 160)  # spills upwards a little
         item.x += rng.uniform(-8, 8)
@@ -356,7 +367,7 @@ def place_loot(
             elif kind == "cocoon":
                 items.append(Pickup(x, y, cocoon=True))
             else:
-                items.append(Pickup(x, y, block=random_block(rng)))
+                items.append(Pickup(x, y, block=random_block(rng, level=level)))
             placed += 1
     return items
 
