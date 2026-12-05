@@ -319,6 +319,15 @@ class Run:
         return SANCTUM if self.in_sanctum else self.route[self.depth_index]
 
     @property
+    def loot_level(self) -> int:
+        """Loot quality of the place we are in: the universe's number (1-6) in a multiverse
+        run - where ``depth_index`` stays 0 the whole run (playtest 2026-12-05: wands never
+        got stronger) - and the depth's number in the classic descent."""
+        if self.multiverse:
+            return max(1, self.plan.slot)
+        return self.depth_index + 1
+
+    @property
     def next_depth_number(self) -> int:
         """Number shown in the HUD: the depth we are in (or about to enter from a sanctum)."""
         return self.depth_index + (2 if self.in_sanctum else 1)
@@ -589,7 +598,7 @@ class Run:
         self.chunks.clear()
         self.droplets = []
         self.exit_open = True
-        level = self.depth_index + 2  # loot quality of the depth that follows
+        level = self.loot_level + 1  # loot quality of the depth that follows
         offers: list[Pickup] = []
         for x, y in layout.shop[:SHOP_BLOCKS]:
             key = random_block(self.rng, favoured=self.favoured_blocks, level=level)
@@ -700,7 +709,7 @@ class Run:
         self.exit_open = depth.boss is None
         self.pickups = place_loot(
             self.world, self.rng, self.level.spawn, more(depth.wands), more(depth.blocks),
-            level=index + 1 + MIRROR_LOOT * abs(self.parallel),
+            level=self.loot_level + MIRROR_LOOT * abs(self.parallel),
             flasks=more(FLASKS_PER_DEPTH), hearts=1, cocoons=more(COCOONS_PER_DEPTH),
         )  # fmt: skip
         self._fill_caches(shaped.get("caches", ()))
@@ -720,7 +729,7 @@ class Run:
             x, y = self.level.secret
             self.pickups.append(Pickup(x, y + 2, eye=True, floating=True))
         if self.level.vault is not None:
-            self._fill_vault(index)
+            self._fill_vault(self.loot_level - 1)
         self.pickups += scatter_pearls(self.world, self.rng, self.level.spawn, more(PEARL_PILES))
         self.projectiles.clear()
         self.chunks.clear()
@@ -1895,7 +1904,7 @@ class Run:
             return
         if item.cocoon:
             self.pickups.remove(item)
-            self.pickups += cocoon_loot(self.rng, item.x, item.y - 4, self.depth_index + 1)
+            self.pickups += cocoon_loot(self.rng, item.x, item.y - 4, self.loot_level)
             self.events.append("shatter")
             return
         if item.flask is not None:
@@ -2536,7 +2545,7 @@ class Run:
                 key = self.universe.samples[-1]
                 self.pickups.append(Pickup(x + 3, y - 2, kind="sample", item_key=key, amount=1))
             elif i % 3 == 1:
-                key = random_block(self.rng, level=self.depth_index + 1)
+                key = random_block(self.rng, level=self.loot_level)
                 self.pickups.append(Pickup(x + 3, y - 2, block=key))
 
     def _clamp_rect(self, x0: int, y0: int, x1: int, y1: int) -> tuple[int, int, int, int]:
@@ -3315,10 +3324,10 @@ class Run:
                     int(self.level.exit[0]), int(self.level.exit[1]), EXIT_CLEAR_RADIUS, force=True
                 )
                 for _ in range(2):  # bosses always drop loot
-                    key = random_block(self.rng, level=self.depth_index + 1)
+                    key = random_block(self.rng, level=self.loot_level)
                     self.pickups.append(Pickup(cx, cy, block=key))
         elif self.rng.random() < DROP_CHANCE:
-            key = random_block(self.rng, level=self.depth_index + 1)
+            key = random_block(self.rng, level=self.loot_level)
             self.pickups.append(Pickup(cx, cy, block=key))
 
     def _handle_creature_events(self, events: list[tuple[str, dict[str, Any]]]) -> None:

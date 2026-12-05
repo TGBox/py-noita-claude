@@ -73,3 +73,32 @@ def test_klonita_talks_rarely_but_answers_k() -> None:
     run.stats["time"] = 110.0 + KLONITA_SAY_INTERVAL
     run.say("Klonita", "drei", 0, 0)
     assert run.bubbles[-1].text == "drei"
+
+
+def test_loot_level_follows_the_universes_in_a_multiverse_run() -> None:
+    from src.run import Run
+
+    run = Run(seed=4)
+    assert run.loot_level == run.depth_index + 1
+    run.multiverse = True
+    run.plan.chosen.clear()
+    assert run.loot_level == 1
+    run.plan.chosen.extend([object()] * 4)  # in the fourth universe
+    assert run.depth_index == 0 and run.loot_level == 4
+
+
+def test_wands_grow_noticeably_with_the_level() -> None:
+    import random
+
+    from src.loot import generate_wand
+
+    def wands(level: int) -> list:
+        rng = random.Random(level)
+        return [generate_wand(rng, level) for _ in range(300)]
+
+    low, mid, high = wands(1), wands(3), wands(6)
+    mean = lambda ws, field: sum(getattr(w, field) for w in ws) / len(ws)
+    assert mean(high, "mana_max") >= 3 * mean(low, "mana_max")
+    assert mean(high, "mana_regen") >= 3 * mean(low, "mana_regen")
+    assert mean(high, "capacity") >= mean(low, "capacity") + 3
+    assert min(w.mana_max for w in mid) >= 200  # an atom bomb fits from universe 3 on

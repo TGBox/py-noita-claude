@@ -40,6 +40,7 @@ CATEGORY_WEIGHTS = {
 
 KNOWN_BONUS = 2.5  # blocks from the Kodex are this much likelier in the shop
 RARE_DEPTH_BONUS = 0.6  # tier-3 blocks gain this much weight per level beyond the first
+WAND_GROWTH = 0.6  # a found wand's stat budget grows by this share per level
 
 
 def random_block(
@@ -71,15 +72,19 @@ def generate_wand(rng: random.Random, level: int = 1) -> WandSpec:
     recharge are paid for with less mana or a slower cast.
     """
     level = max(1, level)
-    capacity = min(12, rng.randint(2, 4) + rng.randint(0, level))
-    casts = 2 if rng.random() < 0.12 + 0.05 * level else 1
+    # Noita's wands grow a lot from tier to tier; ours did by 35 % per level, which nobody
+    # noticed (playtest 2026-12-05). Now a level-6 wand has about four times the mana.
+    capacity = min(16, rng.randint(2, 4) + rng.randint(level // 2, level + 1))
+    casts = 2 if rng.random() < 0.10 + 0.07 * level else 1
+    if level >= 5 and rng.random() < 0.15 * (level - 4):
+        casts = 3
     shuffle = rng.random() < max(0.15, 0.65 - 0.1 * level)
-    budget = 1.0 + 0.35 * (level - 1)
+    budget = 1.0 + WAND_GROWTH * (level - 1)
     roll = rng.random()  # where the budget goes: mana vs. speed
-    mana_max = round((80 + 120 * roll) * budget)
-    mana_regen = round((25 + 45 * rng.random()) * budget)
+    mana_max = round((100 + 150 * roll) * budget)
+    mana_regen = round((30 + 50 * rng.random()) * budget)
     cast_delay = round(max(0.03, (0.35 - 0.25 * (1 - roll)) / budget + rng.uniform(-0.05, 0.05)), 2)
-    recharge = round(max(0.1, rng.uniform(0.3, 1.2) / budget + 0.08 * capacity), 2)
+    recharge = round(max(0.1, rng.uniform(0.3, 1.2) / budget + 0.04 * capacity), 2)
     if shuffle:  # shuffling wands are compensated with better stats
         mana_regen = round(mana_regen * 1.2)
         recharge = round(recharge * 0.8, 2)
