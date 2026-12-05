@@ -65,6 +65,8 @@ SIGHT_INTERVAL = 0.1  # seconds between line-of-sight updates
 NOTICE_TIME = 3.0  # seconds a "Neu im Kodex" note stays
 FADE_TIME = 0.7  # seconds of the fade-in after descending
 SHAKE_DECAY = 18.0  # 1/s
+BIG_FLASH_RADIUS = 60  # blasts from this radius on (atom bombs) flash the screen white
+FLASH_DECAY = 2.5  # 1/s
 BANNER_TIME = 3.0  # seconds the depth name is shown
 PLAYER_LIGHT_RADIUS = 150.0
 CREATURE_GLOW = (22.0, 0.22)  # (radius, intensity): creatures are faintly visible in the dark
@@ -160,6 +162,7 @@ class Game:
         self.camera = [0.0, 0.0]
         self._minigame_drag_timer = 0.0
         self.shake = 0.0
+        self.flash = 0.0  # white screen flash of a big blast, 1.0 = full
         self.sandbox = False
         self.paint_index = 0
         self.brush = BRUSH_DEFAULT
@@ -901,10 +904,14 @@ class Game:
         self.camera[1] += (cy - VIEW_HEIGHT / 2 - self.camera[1]) * follow
         self._clamp_camera()
         self.shake = max(0.0, self.shake - SHAKE_DECAY * dt)
+        self.flash = max(0.0, self.flash - FLASH_DECAY * dt)
 
     def _on_blast(self, blast: Blast) -> None:
+        big = blast.radius >= BIG_FLASH_RADIUS
+        if big:
+            self.flash = 1.0
         if self.options.shake:
-            self.shake = min(6.0, self.shake + blast.radius / 3)
+            self.shake = min(14.0 if big else 6.0, self.shake + blast.radius / 3)
 
     # ------------------------------------------------------------------- draw
 
@@ -943,6 +950,11 @@ class Game:
         self.screen = pygame.display.get_surface()
         self.viewport.resize(*self.screen.get_size())
         self.screen.fill(COLOR_BACKGROUND)
+        if self.flash > 0:  # an atom bomb went off
+            veil = pygame.Surface(self.canvas.get_size())
+            veil.fill((255, 250, 235))
+            veil.set_alpha(int(220 * self.flash))
+            self.canvas.blit(veil, (0, 0))
         scaled = pygame.transform.scale(
             self.canvas, (self.viewport.target_width, self.viewport.target_height)
         )
