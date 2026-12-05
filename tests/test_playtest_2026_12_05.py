@@ -102,3 +102,28 @@ def test_wands_grow_noticeably_with_the_level() -> None:
     assert mean(high, "mana_regen") >= 3 * mean(low, "mana_regen")
     assert mean(high, "capacity") >= mean(low, "capacity") + 3
     assert min(w.mana_max for w in mid) >= 200  # an atom bomb fits from universe 3 on
+
+
+def test_sideways_caves_run_from_left_to_right() -> None:
+    from dataclasses import replace
+
+    from src import materials as mat
+    from src.depths import DEPTHS
+    from src.world import World
+    from src.worldgen import ensure_path, generate_level
+
+    for seed in (1, 2, 3):
+        world = World(1280, 720, seed=seed)
+        world.reseed(seed * 977)
+        level = generate_level(world, replace(DEPTHS[1], layout="seitwaerts"), seed)
+        assert level.spawn[0] < world.width * 0.15, "the start is on the left"
+        assert level.exit[0] > world.width * 0.85, "the way on is on the right"
+        assert level.exit[1] > world.height * 0.6, "... and further down"
+        assert ensure_path(world, level.spawn, level.exit) == 0, "walkable without digging"
+        # a long walk: on the start storey open air stretches over most of the width
+        row = level.spawn[1] + 8
+        open_cols = sum(
+            any(world.get(x, y) == mat.AIR for y in range(row - 30, row + 10, 3))
+            for x in range(0, world.width, 4)
+        )
+        assert open_cols > world.width / 4 * 0.6

@@ -252,7 +252,9 @@ def _shape_aktenhalde(c: _Cells, rng: random.Random) -> dict[str, Any]:
         while x < third - 12:
             length, gap = rng.randint(18, 28), rng.randint(12, 18)
             probes = (x, x + length // 2)
-            if all(c.air(xx, y) and c.air(xx, y - 6) and c.air(xx, y + 6) for xx in probes):
+            # only where a body still fits above and below the board (a shelf across a low
+            # passage would wall it off - playtest 2026-12-05, sideways caves)
+            if all(c.air(xx, y + dy) for xx in probes for dy in (-24, -12, 0, 12, 24)):
                 c.rect(x, y, x + length, y + 2, board, only={mat.AIR})
                 for _ in range(rng.randint(1, 2)):  # stacks of files on the board
                     sx, wide = x + rng.randint(1, length - 7), rng.randint(3, 6)
@@ -284,7 +286,7 @@ def _conference_hall(
     if wide < 120:
         return None
     best, best_open = None, -1.0
-    for _ in range(24):
+    for _ in range(48):
         left = rng.randint(x0, x1 - wide)
         top = rng.randint(c.h // 6, c.h - c.h // 6 - high)
         cx, cy = left + wide // 2, top + high // 2
@@ -296,6 +298,13 @@ def _conference_hall(
         probes = [(x, y) for y in range(top, top + high, 6) for x in range(left, left + wide, 6)]
         cells = [c.air(x, y) for x, y in probes]
         share = sum(cells) / len(cells)
+        # the floor should rest on rock: a hall floor hanging across a gallery cuts the
+        # sideways caves in two (playtest 2026-12-05)
+        ground = [
+            c.solid(x, top + high + 8) and c.solid(x, top + high + 24)
+            for x in range(left - 8, left + wide + 9, 6)
+        ]
+        share -= 1.0 - sum(ground) / len(ground)  # a hall over a shaft would seal it
         if share > best_open:
             best, best_open = (left, top), share
     if best is None:
@@ -854,6 +863,10 @@ def _shape_abtei(c: _Cells, rng: random.Random) -> dict[str, Any]:
         half = 6 + k * 2 // 3
         c.rect(bx - half, by - 34 + k, bx + half + 1, by - 33 + k, bronze)
     c.rect(bx - 2, by - 6, bx + 3, by + 2, bronze)  # clapper
+    if c.level is not None:  # the start lies elsewhere since the sideways caves: a way up
+        from src.worldgen import ensure_path
+
+        ensure_path(c.world, c.level.spawn, (bx + 40, by + 30))
     for x, y in c.floors(0, 0, c.w, c.h // 3, step=37):
         if rng.random() < 0.5:
             c.rect(x, y - 6, x + 3, y + 1, wax, only={mat.AIR})
@@ -1063,7 +1076,7 @@ def _close_air_gaps(
             for dx, dy, drx, dry_ in state["dry"]
         )
 
-    for _ in range(48):
+    for _ in range(96):  # the long flooded galleries of the sideways caves need more bells
         dist = _air_distance(c, line, state["dry"])
         far, spot = 0, None
         for i, d in enumerate(dist):
@@ -1073,7 +1086,7 @@ def _close_air_gaps(
         if spot is None or far * grid <= AIR_REACH:
             return
         near = sorted(
-            (q for q in ceilings if math.dist(q, spot) < 80), key=lambda q: math.dist(q, spot)
+            (q for q in ceilings if math.dist(q, spot) < 110), key=lambda q: math.dist(q, spot)
         )
         placed = False
 
@@ -1102,12 +1115,15 @@ def _close_air_gaps(
         )
         for x, y in ([] if placed else tries):
             rx, ry = BELL_SIZE
-            if y - ry - 8 <= line or c.kept(x, y) or clashes(x, y, rx, ry):
+            if y - ry - 8 <= line or clashes(x, y, rx, ry):
                 continue
-            room = [
+            shell = ((x, y), (x - rx - 2, y - 1), (x + rx + 2, y - 1), (x, y - ry - 2))
+            if any(c.kept(sx, sy) for sx, sy in shell):  # a keep circle would leave it open
+                continue
+            room = [  # down to a body's height below the rim: it must not plug a passage
                 (x + dx, y + dy)
                 for dx in range(-rx - 6, rx + 7, 3)
-                for dy in range(-ry - 4, 10, 3)
+                for dy in range(-ry - 4, 26, 3)
             ]
             if not all(c.air(xx, yy) for xx, yy in room):
                 continue
@@ -1148,6 +1164,19 @@ _SHAPERS = {
 
 SEA_LEVEL = 0.86  # Glibbria: syrup sea below this share of the height
 WATER_LINE = 0.36  # Abtei: water below this share of the height
+
+
+def reach_air(world: Any, key: str, rng: random.Random, keep: Keep, state: dict[str, Any]) -> None:
+    """Abtei: run the air check once more after the paths were dug - in the sideways caves
+    the repairs open new flooded corners far from any bell (playtest 2026-12-05)."""
+    if key != "abtei" or "dry" not in state:
+        return
+    c = _Cells(world, keep)
+    line = int(c.h * WATER_LINE)
+    ceilings = c.ceilings(0, line + 30, c.w, c.h - 20, step=5)
+    bronze, wax, rock = _id("glockenbronze"), _id("kerzenwachs"), _id("mauerwerk")
+    state["dry"] = [dome for dome in state["dry"] if _dome_closed(c, *dome, rock)]
+    _close_air_gaps(c, rng, line, state, ceilings, rock, bronze, wax)
 
 
 def flood(world: Any, key: str, rng: random.Random, keep: Keep, state: dict[str, Any]) -> None:

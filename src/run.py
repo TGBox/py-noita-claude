@@ -652,6 +652,9 @@ class Run:
             self.level = self._dress_universe_level(organism, shaped)
             self._add_universe_features()
             self._ensure_universe_paths()
+            universe_features.reach_air(
+                self.world, self.universe.key, rng, keep + self._level_keep(), shaped
+            )
             universe_features.flood(
                 self.world, self.universe.key, rng, keep + self._level_keep(), shaped
             )
@@ -2632,6 +2635,9 @@ class Run:
             material_set=universe.material_set,
             rule=universe.rule if universe.rule in RULE_KEYS else "",
             size=None,  # the run's default size for now; SHAPES sizes come after the playtest
+            # galleries from left to right (playtest 2026-12-05); Glibbria's sky of islands
+            # replaces the caves anyway and keeps its start at the top
+            layout="organ" if universe.key == "glibbria" else "seitwaerts",
         )
 
     # ------------------------------------------------------------ quests (V13b)

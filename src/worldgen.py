@@ -25,6 +25,7 @@ SETTLE_STEPS = (240, 90, 90)  # simulation ticks before each path check
 TUNNEL_MIN_RADIUS = 11  # 22 px: comfortably taller than the 18 px player
 BRIDGE_GAP = 20
 PATH_REPAIRS = 6
+PATH_BREACH = 90  # a repair first digs only this far: most blocks are local (a wall, a board)
 ARENA_RADIUS = 72
 
 
@@ -86,40 +87,52 @@ def generate_level(
     else:
         _ribs(world, count=int(34 * scale))
 
-    # Organic cavities (organs) connected by winding tunnels into one network.
-    spawn = (centre_x, SPAWN_FLOOR - SPAWN_RADIUS_Y)
-    _carve_oval(world, spawn[0], spawn[1], SPAWN_HALF_WIDTH, SPAWN_RADIUS_Y)
-    nodes = [spawn]
-    for _attempt in range(int(400 * scale)):
-        if len(nodes) > int(56 * scale):
-            break
-        x = rng.randint(60, w - 60)
-        y = rng.randint(SPAWN_FLOOR + 40, h - 50)
-        if all((x - nx) ** 2 + (y - ny) ** 2 > 75**2 for nx, ny in nodes):
-            nodes.append((x, y))
-    arena = None
-    if depth.boss:
-        arena = (centre_x + rng.randint(-200, 200), h - ARENA_RADIUS - 40)
-        nodes = [n for n in nodes if math.dist(n, arena) > ARENA_RADIUS + 50]
-        nodes.append(arena)
-    for x, y in nodes[1:]:
-        if (x, y) != arena:
-            _carve_cavity(world, x, y, int(rng.randint(16, 40) * depth.cavity_scale))
-    for a, b in _connections(world, nodes):
-        _carve_tunnel(world, a, b)
+    sideways_exit: tuple[int, int] | None = None
+    if depth.layout == "seitwaerts":
+        base = mat.BONE if bone_walls else mat.FLESH
+        (spawn_x, spawn_floor), _floor, arena, sideways_exit = _sideways_caves(world, depth, base)
+        spawn_floor -= 3  # a pad a little above the gallery floor, out of the puddles
+        spawn = (spawn_x, spawn_floor - SPAWN_RADIUS_Y)
+        nodes = [spawn]
+    else:
+        world.spawn_zone = None
+        # Organic cavities (organs) connected by winding tunnels into one network.
+        spawn = (centre_x, SPAWN_FLOOR - SPAWN_RADIUS_Y)
+        _carve_oval(world, spawn[0], spawn[1], SPAWN_HALF_WIDTH, SPAWN_RADIUS_Y)
+        nodes = [spawn]
+        for _attempt in range(int(400 * scale)):
+            if len(nodes) > int(56 * scale):
+                break
+            x = rng.randint(60, w - 60)
+            y = rng.randint(SPAWN_FLOOR + 40, h - 50)
+            if all((x - nx) ** 2 + (y - ny) ** 2 > 75**2 for nx, ny in nodes):
+                nodes.append((x, y))
+        arena = None
+        if depth.boss:
+            arena = (centre_x + rng.randint(-200, 200), h - ARENA_RADIUS - 40)
+            nodes = [n for n in nodes if math.dist(n, arena) > ARENA_RADIUS + 50]
+            nodes.append(arena)
+        for x, y in nodes[1:]:
+            if (x, y) != arena:
+                _carve_cavity(world, x, y, int(rng.randint(16, 40) * depth.cavity_scale))
+        for a, b in _connections(world, nodes):
+            _carve_tunnel(world, a, b)
+        # left of centre, where tunnels rarely leave the cavern
+        spawn_x, spawn_floor = centre_x + SPAWN_OFFSET_X, SPAWN_FLOOR
 
-    # Bone platform under the spawn (left of centre, where tunnels rarely leave the
-    # cavern) so the player never starts above a hole.
-    spawn_x = centre_x + SPAWN_OFFSET_X
-    for y in range(SPAWN_FLOOR - PLAYER_HEIGHT - 8, SPAWN_FLOOR):  # flat alcove
+    # Bone platform under the spawn so the player never starts above a hole.
+    for y in range(spawn_floor - PLAYER_HEIGHT - 8, spawn_floor):  # flat alcove
         row = y * w
         world.grid[row + spawn_x - 12 : row + spawn_x + 12] = bytes(24)
-    for y in range(SPAWN_FLOOR, SPAWN_FLOOR + 5):
+    for y in range(spawn_floor, spawn_floor + 5):
         row = y * w
         world.grid[row + spawn_x - 12 : row + spawn_x + 12] = bytes([mat.BONE]) * 24
 
     def amount(base: float, factor: float) -> int:
         return int(base * scale * factor)
+
+    # on the long flat floors of the sideways caves every puddle spreads far: fewer of them
+    wet = 0.4 if depth.layout == "seitwaerts" else 1.0
 
     for _ in range(amount(26, depth.alveoli)):
         _alveolus_cluster(world)
@@ -127,15 +140,15 @@ def generate_level(
     _scatter(
         world, mat.BONE_DUST, amount(18, depth.bone_dust), (6, 10), SPAWN_FLOOR + 10, min_width=70
     )
-    _scatter(world, mat.BLOOD, amount(16, depth.blood), (9, 15), SPAWN_FLOOR + 10)
+    _scatter(world, mat.BLOOD, amount(16, depth.blood * wet), (9, 15), SPAWN_FLOOR + 10)
     _scatter(world, mat.TALLOW, amount(7, depth.tallow), (7, 11), h // 2)
-    _scatter(world, mat.ACID, amount(8, depth.acid), (7, 12), int(h * 0.6))
+    _scatter(world, mat.ACID, amount(8, depth.acid * wet), (7, 12), int(h * 0.6))
     if depth.pus:
-        _scatter(world, mat.PUS, amount(9, depth.pus), (7, 11), SPAWN_FLOOR + 10)
+        _scatter(world, mat.PUS, amount(9, depth.pus * wet), (7, 11), SPAWN_FLOOR + 10)
     if depth.magma:
-        _scatter(world, mat.MAGMA, amount(10, depth.magma), (7, 10), int(h * 0.55))
+        _scatter(world, mat.MAGMA, amount(10, depth.magma * wet), (7, 10), int(h * 0.55))
     if depth.mucus:
-        _scatter(world, mat.MUCUS, amount(10, depth.mucus), (8, 13), SPAWN_FLOOR + 10)
+        _scatter(world, mat.MUCUS, amount(10, depth.mucus * wet), (8, 13), SPAWN_FLOOR + 10)
         for _ in range(amount(40, depth.mucus)):
             _mucus_drip(world)
     for _ in range(amount(6, depth.growth)):
@@ -153,12 +166,14 @@ def generate_level(
             x0, x1 = arena[0] - ARENA_RADIUS, arena[0] + ARENA_RADIUS
             world.grid[row + x0 : row + x1] = bytes([mat.BONE]) * (x1 - x0)
         exit_point = arena
+    elif sideways_exit is not None:
+        exit_point = sideways_exit
     else:
         deepest = max(nodes[1:], key=lambda n: n[1] + 0.3 * math.dist(n, spawn))
         exit_point = (deepest[0], _floor_y(world, deepest[0], deepest[1]) - 12)
 
-    vault = None if depth.final else _vault(world, arena, exit_point)
-    player_spawn = (spawn_x - PLAYER_WIDTH // 2, SPAWN_FLOOR - PLAYER_HEIGHT)
+    vault = None if depth.final else _vault(world, arena, exit_point, (spawn_x, spawn_floor))
+    player_spawn = (spawn_x - PLAYER_WIDTH // 2, spawn_floor - PLAYER_HEIGHT)
     # Let powders and liquids settle first: falling bone dust can plug a tunnel that was
     # open right after carving. Digging may release more dust, so repeat until stable.
     for steps in SETTLE_STEPS:
@@ -184,17 +199,201 @@ def ensure_path(world: World, spawn: tuple[int, int], target: tuple[int, int]) -
     # turn a pool that fills a tunnel into a plug later on.
     blocking = [int(b or k == LIQUID) for b, k in zip(BLOCKS_BODY, KIND)]
     dug = 0
-    for _ in range(PATH_REPAIRS):
+    for attempt in range(PATH_REPAIRS):
         found, closest = reachable(
             byte_view(world.grid), world.width, world.height, blocking, box,
-            (spawn[0] - 1, spawn[1] - 2), goal,
+            (spawn[0] - 1, spawn[1] - 6), goal,  # a little above the feet: puddles are walls here
         )  # fmt: skip
         if found:
             return dug
         start = (closest[0] + box[0] // 2, closest[1] + box[1] // 2)
-        _carve_tunnel(world, start, target, radius_range=(12, 14), wobble_limit=0.5)
+        end = target
+        gap = math.dist(start, target)
+        if gap > PATH_BREACH and attempt < PATH_REPAIRS - 1:
+            # break through the nearest wall instead of boring one long tunnel across the
+            # level (playtest 2026-12-05): the caves behind it usually lead on
+            share = PATH_BREACH / gap
+            end = (round(start[0] + (target[0] - start[0]) * share),
+                   round(start[1] + (target[1] - start[1]) * share))  # fmt: skip
+        _carve_tunnel(world, start, end, radius_range=(12, 14), wobble_limit=0.5)
         dug += 1
     return dug
+
+
+SIDEWAYS_MARGIN = 44  # solid rock kept along the world's edges
+STOREY_MIN_HEIGHT = 190  # a storey of galleries is at least this tall (cells)
+PASSAGE_HEIGHT = (40, 52)  # walkable passages between two galleries (teeth and puddles fit)
+SHAFT_WIDTH = (36, 54)  # the drops from one storey to the next (falling dust must not plug)
+
+
+def _gallery_columns(
+    world: World, cx: int, rx: int, floor: int, height: int
+) -> dict[int, tuple[int, int]]:
+    """Carve one wide, flat-floored gallery; returns (floor row, open height) per column.
+
+    The roof is a low, lumpy vault that leans to one side, the floor a gentle bumpy line
+    that rises only near the walls - a cave you can walk through and land in, like Noita's."""
+    rng = world.rng
+    w = world.width
+    columns: dict[int, tuple[int, int]] = {}
+    bump = lump = 0.0
+    power = rng.uniform(0.3, 0.6)
+    lean = rng.uniform(-0.35, 0.35)  # where the vault is highest
+    for x in range(max(SIDEWAYS_MARGIN, cx - rx), min(w - SIDEWAYS_MARGIN, cx + rx)):
+        t = (x - cx) / rx
+        u = (t - lean) / (1 + abs(lean)) if abs(t - lean) < 1 + abs(lean) else 1.0
+        shape = max(0.0, 1 - min(1.0, abs(t)) ** 4) * max(0.0, 1 - u * u) ** power
+        lump = max(-14.0, min(14.0, lump + rng.uniform(-1.6, 1.6)))
+        roof = floor - int(height * shape + lump * shape) - rng.randint(0, 2)
+        bump = max(-5.0, min(5.0, bump + rng.uniform(-0.8, 0.8)))
+        ground = floor + int(bump) - int(10 * abs(t) ** 6)
+        if ground - roof < 6:
+            continue
+        top = max(SIDEWAYS_MARGIN, roof)
+        for y in range(top, ground):
+            world.grid[y * w + x] = AIR
+        columns[x] = (ground, ground - top)
+    return columns
+
+
+def _passage(world: World, a: tuple[int, int], b: tuple[int, int], height: int) -> dict[int, int]:
+    """A walkable corridor from floor point ``a`` to floor point ``b`` (left to right)."""
+    rng = world.rng
+    w = world.width
+    floors: dict[int, int] = {}
+    (x0, y0), (x1, y1) = a, b
+    span = max(1, x1 - x0)
+    roof_noise = 0.0
+    for x in range(x0, x1 + 1):
+        ground = round(y0 + (y1 - y0) * (x - x0) / span)
+        roof_noise = max(-4.0, min(4.0, roof_noise + rng.uniform(-1, 1)))
+        for y in range(max(SIDEWAYS_MARGIN, ground - height + int(roof_noise)), ground):
+            world.grid[y * w + x] = AIR
+        floors[x] = ground
+    return floors
+
+
+def _shaft(world: World, x: int, top: int, bottom: int) -> None:
+    """A drop from one storey's floor down into the next storey."""
+    rng = world.rng
+    half = rng.randint(*SHAFT_WIDTH) // 2
+    cx = float(x)
+    for y in range(top - 4, bottom + 4):
+        cx += rng.uniform(-0.7, 0.7)
+        cx = max(x - 14, min(x + 14, cx))
+        for xx in range(int(cx) - half, int(cx) + half):
+            if SIDEWAYS_MARGIN <= xx < world.width - SIDEWAYS_MARGIN:
+                world.grid[y * world.width + xx] = AIR
+
+
+def _sideways_caves(
+    world: World, depth: Depth, wall: int
+) -> tuple[tuple[int, int], int, tuple[int, int] | None, tuple[int, int]]:
+    """Noita-like terrain for the multiverse (playtest 2026-12-05: the old caves felt far
+    too vertical): storeys of wide galleries run from left to right, joined by walkable
+    passages; now and then a shaft drops to the storey below. The start is on the left
+    of the top storey, the way on at the right of the bottom one.
+
+    Returns (spawn feet point, spawn floor row, boss arena centre or None, exit point)."""
+    rng = world.rng
+    w, h = world.width, world.height
+    top, bottom = SIDEWAYS_MARGIN, h - SIDEWAYS_MARGIN
+    count = max(2, min(4, (bottom - top) // STOREY_MIN_HEIGHT))
+    tall = (bottom - top) // count
+    storeys: list[dict[int, int]] = []
+    ends: list[tuple[int, int]] = []  # first and last roomy column of every storey
+    halls: list[set[int]] = []  # columns inside a gallery (not a passage) per storey
+    for s in range(count):
+        y0, y1 = top + s * tall, top + (s + 1) * tall
+        base = y1 - 26
+        floors: dict[int, int] = {}
+        hall: set[int] = set()
+        x = SIDEWAYS_MARGIN + rng.randint(4, 30)
+        last: tuple[int, int] | None = None
+        first_roomy = SIDEWAYS_MARGIN
+        while x < w - SIDEWAYS_MARGIN - 70:
+            rx = rng.randint(60, 140)
+            cx = min(x + rx, w - SIDEWAYS_MARGIN - rx // 2)
+            height = rng.randint(PASSAGE_HEIGHT[1] + 16, max(PASSAGE_HEIGHT[1] + 20, min(118, tall - 50)))
+            floor = max(y0 + height + 12, min(y1 - 14, base + rng.randint(-22, 14)))
+            columns = _gallery_columns(world, cx, rx, floor, height)
+            roomy = [x for x, (_g, open_) in columns.items() if open_ >= PASSAGE_HEIGHT[1] + 4]
+            if not roomy:  # too low to walk through: leave it as a side niche
+                x = cx + rx + 10
+                continue
+            gallery = {x: g for x, (g, _o) in columns.items()}
+            if last is None:
+                first_roomy = min(roomy)
+            if last is not None:  # walk on from inside the last gallery into this one
+                left = min(roomy)
+                floors.update(
+                    _passage(world, last, (left, gallery[left]), rng.randint(*PASSAGE_HEIGHT))
+                )
+            floors.update(gallery)
+            hall.update(roomy)
+            right = max(roomy)
+            last = (right, gallery[right])
+            if rng.random() < 0.45 and rx > 80:  # a shelf to land on and refill the flight
+                sy = floor - height // 2 - rng.randint(0, 10)
+                sx = cx + rng.randint(-rx // 2, rx // 3)
+                for yy in range(sy, sy + 5):
+                    for xx in range(sx, sx + rng.randint(26, 52)):
+                        if 0 <= xx < w and world.grid[yy * w + xx] == AIR:
+                            world.grid[yy * w + xx] = wall
+            x = max(gallery) + rng.randint(14, 70)
+        storeys.append(floors)
+        halls.append(hall)
+        ends.append((first_roomy, last[0] if last else first_roomy))
+
+    # drops: two or three shafts between neighbouring storeys, spread across the width
+    for s in range(count - 1):
+        upper, lower = storeys[s], storeys[s + 1]
+        drops = 2 + (w > 1600)
+        for k in range(drops):
+            lo = SIDEWAYS_MARGIN + 60 + k * (w - 2 * SIDEWAYS_MARGIN - 120) // drops
+            hi = lo + (w - 2 * SIDEWAYS_MARGIN - 120) // drops
+            if s == 0:
+                lo = max(lo, SIDEWAYS_MARGIN + 220)  # never right under the start
+            # land in a hall, not in a low passage where the drained puddles would collect
+            options = [x for x in halls[s + 1] if lo <= x < hi and x in upper]
+            if not options:
+                continue
+            sx = rng.choice(options)
+            roof = lower[sx]
+            while roof > upper[sx] and world.grid[(roof - 1) * w + sx] == AIR:
+                roof -= 1
+            _shaft(world, sx, upper[sx], roof)
+
+    # a few organic side pockets for loot, nests and secrets
+    pockets = int(8 * (w * h) / (1280 * 720))
+    for _ in range(pockets):
+        s = rng.randrange(count)
+        floors = storeys[s]
+        if not floors:
+            continue
+        fx = rng.choice(list(floors))
+        py = floors[fx] + rng.choice((-1, 1)) * rng.randint(40, 70)
+        px = max(SIDEWAYS_MARGIN + 30, min(w - SIDEWAYS_MARGIN - 30, fx + rng.randint(-60, 60)))
+        if not top + 20 < py < bottom - 20:
+            continue
+        _carve_cavity(world, px, py, int(rng.randint(14, 26) * depth.cavity_scale))
+        _carve_tunnel(world, (px, py), (fx, floors[fx] - 14), (9, 11), wobble_limit=0.6)
+
+    first = storeys[0]
+    spawn_x = ends[0][0] + 14
+    spawn_floor = first[spawn_x]
+    last_storey = storeys[-1]
+    arena = None
+    if depth.boss:
+        ax = w - SIDEWAYS_MARGIN - ARENA_RADIUS - 40
+        ay = bottom - ARENA_RADIUS - 6
+        arena = (ax, ay)
+        exit_point = arena
+    else:
+        ex = ends[-1][1] - 10
+        exit_point = (ex, last_storey[ex] - 12)
+    world.spawn_zone = (spawn_x - 90, spawn_floor - 120, spawn_x + 120, spawn_floor + 30)
+    return (spawn_x, spawn_floor), spawn_floor, arena, exit_point
 
 
 def _carve_oval(world: World, cx: int, cy: int, rx: int, ry: int) -> None:
@@ -259,18 +458,37 @@ VAULT_SHELL = 7  # thick bone all around: it has to be blasted open
 
 
 def _vault(
-    world: World, arena: tuple[int, int] | None, exit_point: tuple[int, int]
+    world: World,
+    arena: tuple[int, int] | None,
+    exit_point: tuple[int, int],
+    spawn: tuple[int, int] | None = None,
 ) -> tuple[int, int] | None:
-    """A bone-walled hall at the left or right edge, guarded and full of loot."""
+    """A bone-walled hall at the left or right edge, guarded and full of loot.
+
+    In the sideways caves the start lies at an edge too: the vault keeps away from it and
+    sits in solid rock, so its shell never cuts a gallery in two (playtest 2026-12-05)."""
     rng = world.rng
     w, h = world.width, world.height
-    for _attempt in range(40):
+    sideways = getattr(world, "spawn_zone", None) is not None
+    rx, ry = VAULT_RX + VAULT_SHELL, VAULT_RY + VAULT_SHELL
+    for _attempt in range(120 if sideways else 40):
         side = rng.choice((-1, 1))
         x = w // 2 + side * (w // 2 - BORDER - VAULT_RX - VAULT_SHELL - 6)
         y = rng.randint(SPAWN_FLOOR + 80, h - VAULT_RY - VAULT_SHELL - 30)
         far_from_arena = arena is None or math.dist((x, y), arena) > ARENA_RADIUS + VAULT_RX + 60
-        if far_from_arena and math.dist((x, y), exit_point) > VAULT_RX + VAULT_SHELL + 40:
-            break
+        if not far_from_arena or math.dist((x, y), exit_point) <= VAULT_RX + VAULT_SHELL + 40:
+            continue
+        if spawn is not None and math.dist((x, y), spawn) < 260:
+            continue
+        if sideways:
+            open_cells = sum(
+                world.get(x + dx, y + dy) == AIR
+                for dy in range(-ry, ry + 1, 4)
+                for dx in range(-rx, rx + 1, 4)
+            )
+            if open_cells > 6:
+                continue
+        break
     else:
         return None
     _carve_oval_material(world, x, y, VAULT_RX + VAULT_SHELL, VAULT_RY + VAULT_SHELL, mat.BONE)
@@ -374,6 +592,9 @@ def _carve_tunnel(
 
 
 def _in_spawn_zone(world: World, x: int, y: int) -> bool:
+    zone = getattr(world, "spawn_zone", None)
+    if zone is not None:  # the sideways caves start elsewhere (x0, y0, x1, y1)
+        return zone[0] <= x <= zone[2] and zone[1] <= y <= zone[3]
     centre_x = world.width // 2
     return (
         abs(x - centre_x) < SPAWN_HALF_WIDTH + SPAWN_CLEARANCE and y < SPAWN_FLOOR + SPAWN_CLEARANCE
