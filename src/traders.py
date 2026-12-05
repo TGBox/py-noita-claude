@@ -147,6 +147,10 @@ def generate_offers(
         chosen_keys = rng.sample(candidates, 4)
     else:
         chosen_keys = [rng.choice(candidates) for _ in range(4)]
+    # from stage 2 on there is always at least one rare (tier 3) module on offer
+    rare = [k for k in candidates if BLOCKS[k].rarity_tier == 3]
+    if stage >= 2 and rare and not any(BLOCKS[k].rarity_tier == 3 for k in chosen_keys):
+        chosen_keys[0] = rng.choice(rare)
 
     sample_cost: tuple[tuple[str, int], ...] = ()
     if trader.key == "npc_ameisenhehler":
