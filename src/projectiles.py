@@ -335,7 +335,7 @@ class ProjectileSystem:
         for entry in self.pending_blasts:
             cx, cy, radius, done = entry
             reach = min(radius, done + RING_STEP)
-            world.explode(cx, cy, reach, inner=done, final=reach == radius)
+            world.explode(cx, cy, reach, inner=done, final=reach == radius, full=radius)
             entry[3] = reach
             if reach == radius:
                 self._blasts.append(Blast(cx, cy, radius))

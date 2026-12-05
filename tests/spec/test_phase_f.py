@@ -196,7 +196,7 @@ def test_f12_klonita_fsm_and_auto_triggers() -> None:
 
 
 def test_f13_klonita_assists_and_quirks() -> None:
-    from src.klonita import Klonita
+    from src.klonita import COOLDOWNS, Klonita
     from src.run import Run
 
     run = Run(seed=13)
@@ -213,7 +213,7 @@ def test_f13_klonita_assists_and_quirks() -> None:
     hp_before = run.player.body.hp
     k.update(0.016, run)
     assert run.player.body.hp == hp_before + 15.0
-    assert k.cooldowns["snack"] == 90.0  # playtest 2026-12-05: was 45
+    assert k.cooldowns["snack"] == COOLDOWNS["snack"]  # playtest 2026-12-05: was 45
 
     k.cooldowns["snack"] = 0.0
     run.boss_script = object()
@@ -260,7 +260,7 @@ def test_f15_calmed_creatures_and_dodge_charges() -> None:
 def test_f16_klonita_point_carry_hug() -> None:
     import dataclasses
 
-    from src.klonita import Klonita
+    from src.klonita import COOLDOWNS, Klonita
     from src.loot import Pickup
     from src.run import Run
 
@@ -272,7 +272,7 @@ def test_f16_klonita_point_carry_hug() -> None:
 
     run.pickups.append(Pickup(run.player.x + 100.0, run.player.y, kind="life_capsule"))
     assert k.helper_point(run) == (run.player.x + 100.0, run.player.y)
-    assert k.pointing is not None and k.cooldowns["point"] == 60.0
+    assert k.pointing is not None and k.cooldowns["point"] == COOLDOWNS["point"]
     assert k.helper_point(run) is None
 
     run.pickups.clear()
@@ -280,7 +280,7 @@ def test_f16_klonita_point_carry_hug() -> None:
     run.pickups.append(high)
     assert k.helper_carry(run) is high
     assert (high.x, high.y) == (run.player.x, run.player.y)
-    assert k.cooldowns["carry"] == 30.0
+    assert k.cooldowns["carry"] == COOLDOWNS["carry"]
 
     calm = _with_stance(run.enemies.spawn("made", k.x + 30.0, k.y), "neutral")
     wild = _with_stance(run.enemies.spawn("made", k.x - 30.0, k.y), "hostile")

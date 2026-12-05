@@ -102,8 +102,11 @@ class Hud:
 
         self._vitals(screen, state, left, top, s)
         depth_end = self._depth_panel(screen, state, right, top, s)
+        column_end = depth_end
         if state.rule_line:
             self._rule_panel(screen, state, right, depth_end + round(6 * s), s)
+            rows = 2 if state.breath is not None else 1
+            column_end = depth_end + round(6 * s) + round((8 + 18 * rows) * s)
         if state.boss is not None:
             self._boss_bar(screen, viewport, state.boss, s)
         self._wand_panel(screen, state.inventory, left, bottom, s)
@@ -128,7 +131,11 @@ class Hud:
             ui.text(screen, state.banner, (centre_x, y0 + height * 0.26), round(46 * s), ui.TEXT,
                     heading=True, anchor="center")  # fmt: skip
         if state.hover is not None:
-            ui.tooltip(screen, state.hover, state.cursor, width=round(300 * s))
+            # in the HUD's right column, under the depth panel - never over the play field
+            # around the cursor (playtest 2026-12-05)
+            width = round(270 * s)
+            spot = (right - width, column_end + round(6 * s))
+            ui.tooltip(screen, state.hover, state.cursor, width=width, at=spot)
 
     # ----------------------------------------------------------------- parts
 

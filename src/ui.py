@@ -252,9 +252,15 @@ TOOLTIP_WIDTH = 300
 
 
 def tooltip(
-    screen: pygame.Surface, info: HoverInfo, anchor: tuple[int, int], *, width: int = TOOLTIP_WIDTH
+    screen: pygame.Surface,
+    info: HoverInfo,
+    anchor: tuple[int, int],
+    *,
+    width: int = TOOLTIP_WIDTH,
+    at: tuple[int, int] | None = None,
 ) -> pygame.Rect:
-    """Draw ``info`` in a panel next to ``anchor`` (kept inside the screen)."""
+    """Draw ``info`` in a panel next to ``anchor`` (kept inside the screen); with ``at``
+    the panel's top-left corner sits there instead (a fixed place in the HUD)."""
     size = 16
     pad = 10
     icon = 32 if info.block else 0
@@ -272,7 +278,9 @@ def tooltip(
     height = max(height, icon + 2 * pad)
     x, y = anchor[0] + 18, anchor[1] + 18
     sw, sh = screen.get_size()
-    if x + width > sw - 4:
+    if at is not None:
+        x, y = at
+    elif x + width > sw - 4:
         x = anchor[0] - width - 18
     if y + height > sh - 4:
         y = max(4, sh - height - 4)

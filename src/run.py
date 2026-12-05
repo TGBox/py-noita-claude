@@ -283,6 +283,7 @@ class Run:
         self.multiverse = False  # True: a multiverse run; False: the old organism descent
         self.fabricator: Any = None
         self.couch_used: bool = False
+        self.greeted: set[str] = set()  # traders who said hello this workshop visit
         self.minigames_played: set[str] = set()
         self.active_minigame: Any = None
         self.minigame_tool = "blast"  # Physik-o-Mat tool chosen with [1]-[4]
@@ -1241,6 +1242,8 @@ class Run:
             self.hq_controller.update(dt, self)
         self._tick_final_arena(dt)
         self._tick_klonita(dt, controls)
+        if self.in_workshop:
+            self._greet_traders()
         if self.boss_banner is not None:
             text, left = self.boss_banner
             self.boss_banner = (text, left - dt) if left > dt else None
@@ -2150,10 +2153,15 @@ class Run:
         )
         c.max_hp = 9999.0
         c.hp = 9999.0
+        # playtest 2026-12-05: its blood piled up under it and pushed it into the air - a
+        # straw dummy does not bleed and stays where it stands
+        c.blood = None
+        c.unstick = lambda _world: None
 
         def _dummy_hurt(amount: float, cause: str = "", _orig=c.hurt, _creature=c) -> None:
             if amount > 0:
-                self.dummy_damage_total += amount  # damage numbers come from the floaters
+                self.dummy_damage_total += amount
+                _creature.damage_taken += amount  # the floaters read this: damage numbers
                 _creature.hp = _creature.max_hp  # never dies (dead follows from hp)
                 if _creature.flash_cooldown <= 0:
                     _creature.flash = 0.1
@@ -2175,8 +2183,14 @@ class Run:
         self.experiment_picked = False
         self.experiment_offers = []
 
-        # Reset / populate active traders for workshop
+        # Reset / populate active traders for workshop: the home traders of the last two
+        # universes stand at the pedestals (Herr Pansen keeps the shop before the first one)
         self.active_traders = traders_for_workshop(self.plan.visited)
+        if not self.active_traders:
+            from src.traders import TRADERS
+
+            self.active_traders = [TRADERS["npc_magenhaendler"]]
+        self.greeted = set()
         self.trader_offers = {}
         stage = (self.plan.slot + 1) if self.multiverse else 1
         for trader in self.active_traders:
@@ -2189,6 +2203,17 @@ class Run:
         for wand in self.inventory.wands:
             wand.refill_charges()
         self._stock_workshop(stage)
+
+    def _greet_traders(self) -> None:
+        """The traders at the pedestals say hello once per visit when Cloita comes by."""
+        from src.workshop import TRADER_GREET_RANGE, TRADER_SPOTS
+
+        for trader, (x, y) in zip(self.active_traders, TRADER_SPOTS, strict=False):
+            if trader.key in self.greeted:
+                continue
+            if math.dist(self.player.center, (x, y - 12)) <= TRADER_GREET_RANGE:
+                self.greeted.add(trader.key)
+                self.say(trader.name, trader.greeting_de, x, y - 30, ttl=4.0)
 
     def _stock_workshop(self, stage: int) -> None:
         """Four spells and two wands on pedestals, three experiments above the couch and
@@ -2204,16 +2229,21 @@ class Run:
         )
 
         level = max(1, stage)
-        keys = [
-            random_block(self.rng, favoured=self.favoured_blocks, level=level)
-            for _ in SPELL_PEDESTALS
-        ]
-        if stage >= 2 and not any(CATALOG[k].rarity_tier == 3 for k in keys):
-            rare = [k for k, b in CATALOG.items() if b.rarity_tier == 3]  # X10: one rare one
-            keys[0] = self.rng.choice(rare)
+        # the spells come from the traders standing there (two each, all four from one)
+        wares: list[tuple[str, int]] = []
+        sellers = [t for t in self.active_traders if t.category != "WAND"]
+        share = len(SPELL_PEDESTALS) // max(1, len(sellers))
+        for trader in sellers:
+            offers = [o for o in self.trader_offers.get(trader.key, []) if o.kind == "block"]
+            wares += [(o.key, o.gold_cost) for o in offers[:share]]
+        while len(wares) < len(SPELL_PEDESTALS):
+            key = random_block(self.rng, favoured=self.favoured_blocks, level=level)
+            wares.append((key, module_price(CATALOG[key].rarity_tier, stage, self.price_factor)))
+        if stage >= 2 and not any(CATALOG[k].rarity_tier == 3 for k, _p in wares):
+            rare = self.rng.choice([k for k, b in CATALOG.items() if b.rarity_tier == 3])
+            wares[-1] = (rare, module_price(3, stage, self.price_factor))  # X10: one rare
         y = PEDESTAL_TOP - 8
-        for x, key in zip(SPELL_PEDESTALS, keys, strict=True):
-            price = module_price(CATALOG[key].rarity_tier, stage, self.price_factor)
+        for x, (key, price) in zip(SPELL_PEDESTALS, wares, strict=False):
             self.pickups.append(Pickup(x, y, block=key, price=price, floating=True))
         for x in WAND_PEDESTALS:
             wand = generate_wand(self.rng, level)
@@ -2918,7 +2948,7 @@ class Run:
         """Show a speech bubble above (x, y) (Contract V22, Card F14).
 
         At most 60 characters, at most three bubbles, and one per speaker every 8 s
-        (Klonita: every 30 s, unless ``urgent`` - an answer to [K] or a boss moment)."""
+        (Klonita: every 75 s, unless ``urgent`` - an answer to [K] or a boss moment)."""
         now = float(self.stats.get("time", 0.0))
         last = self._say_clock.get(speaker)
         gap = KLONITA_SAY_INTERVAL if speaker == "Klonita" and not urgent else SAY_INTERVAL
@@ -3445,7 +3475,7 @@ FIREBREAK_THICKNESS = universe_features.FIREBREAK_THICKNESS
 NATIVES_PER_SPECIES = 6  # natives of each species per universe level (before area scaling)
 BOSS_LINE_TIME = 4.0  # seconds a boss line stays on screen
 SAY_INTERVAL = 8.0  # seconds between two bubbles of the same speaker (V22)
-KLONITA_SAY_INTERVAL = 30.0  # she talks much less on her own (playtest 2026-12-05)
+KLONITA_SAY_INTERVAL = 75.0  # she talks much less on her own (playtest 2026-12-05)
 SAY_MAX_CHARS = 60
 SAY_MAX_BUBBLES = 3
 LOW_HP_SHARE = 0.25  # Klonita worries below this (auto trigger)

@@ -36,7 +36,7 @@ QUIRKS: tuple[str, ...] = (
     "feed_creature",
     "warn_enemy",
 )
-QUIRK_CHANCE_PER_S = 0.02
+QUIRK_CHANCE_PER_S = 0.008
 POINT_RADIUS = 240.0
 CARRY_MIN_RISE = 40.0
 HUG_RADIUS = 80.0
@@ -54,10 +54,12 @@ FOLLOW_OFFSET = (-18.0, -10.0)  # behind and above the player
 FOLLOW_RESPONSE = 4.0  # 1/s, how fast she closes the gap
 TELEPORT_DISTANCE = 220.0
 ASSIST_TIME = 0.4  # how long the "assist"/"quirk" pose is held
-# a helper, not a second gunner (playtest 2026-12-05: far too strong, far too busy)
+# a helper, not a second gunner (playtest 2026-12-05: far too strong, far too busy;
+# second round the same day: still too busy - she no longer shoots at all)
 COOLDOWNS: dict[str, float] = {
-    "shield": 45.0, "snack": 90.0, "spark": 12.0, "cleanse": 45.0, "point": 60.0, "carry": 30.0,
+    "shield": 90.0, "snack": 120.0, "spark": 0.0, "cleanse": 90.0, "point": 90.0, "carry": 60.0,
 }  # fmt: skip
+SPARKS = False  # her own little shots (off since the playtest of 2026-12-05)
 SHIELD_RADIUS = 28.0
 SNACK_BELOW = 0.35
 SNACK_HEAL = 15.0
@@ -241,7 +243,7 @@ class Klonita:
         ):
             body.hp = min(body.max_hp, body.hp + SNACK_HEAL)
             run.events.append("heal")
-            return self._did("snack", run, "snack")
+            return self._did("snack", run, "snack", quiet=True)
         if self.cooldowns["cleanse"] <= 0 and (
             getattr(player, "burning", 0.0) > 0
             or getattr(player, "frozen", 0.0) > 0
@@ -253,7 +255,7 @@ class Klonita:
                 player.frozen = 0.0
             body.stamped_bad = 0.0
             return self._did("cleanse", run, "cleanse", quiet=True)
-        if self.cooldowns["spark"] <= 0:
+        if SPARKS and self.cooldowns["spark"] <= 0:
             foe = self._nearest(run, SPARK_RANGE, hostile=True)
             if foe is not None:
                 self._spark(run, foe)

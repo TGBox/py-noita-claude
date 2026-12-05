@@ -246,18 +246,24 @@ class World:
             elif KIND[current] in (EMPTY, GAS, FLAME) and (not sprinkle or rnd() < 0.4):
                 self.set_cell(x, y, material)
 
-    def explode(self, cx: int, cy: int, radius: int, inner: int = 0, final: bool = True) -> int:
+    def explode(
+        self, cx: int, cy: int, radius: int, inner: int = 0, final: bool = True, full: int = 0
+    ) -> int:
         """Blast a crater. Returns the number of destroyed solid/powder cells.
 
         Harder materials only break closer to the centre (see ``HARDNESS_SHRINK``):
         a small spark chips flesh but bounces off bone, enamel needs a big blast.
         With ``inner`` only the ring between ``inner`` and ``radius`` is blasted; the fiery
-        rim and the crumbling of loose bits wait for the ``final`` ring.
+        rim and the crumbling of loose bits wait for the ``final`` ring. ``full`` is the
+        radius the whole blast reaches: hardness and the ragged edge are measured from it,
+        otherwise every ring left its own ragged edge standing (playtest 2026-12-05: the
+        atom bomb's crater was full of concentric rings).
         """
         rnd = self.rng.random
         destroyed = 0
-        outer = max(0, radius - 2) ** 2
-        reach = [radius - shrink for shrink in HARDNESS_SHRINK]
+        total = max(radius, full)
+        outer = max(0, total - 2) ** 2
+        reach = [total - shrink for shrink in HARDNESS_SHRINK]
         skip = inner * inner  # a ring of a big blast: the inside went off in earlier frames
         for dx, dy in disc_offsets(radius):
             if skip and dx * dx + dy * dy < skip:

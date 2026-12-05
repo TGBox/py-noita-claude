@@ -331,7 +331,8 @@ def test_e13_trader_menu_and_purchase_in_run() -> None:
 
     run = Run(seed=13)
     run.enter_workshop()
-    assert run.traders == []
+    # before the first universe Herr Pansen keeps the shop (playtest 2026-12-05)
+    assert [t.key for t in run.traders] == ["npc_magenhaendler"]
     for _ in range(2):
         run.choose_next_universe(0)
         run.enter_workshop()

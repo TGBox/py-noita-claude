@@ -1164,6 +1164,28 @@ class Game:
                 self.canvas, sheet, meta, anim, (x0 + x1) / 2.0, y1 - fh + meta.anchor[1],
                 cam_x, cam_y,
             )  # fmt: skip
+        self._draw_workshop_traders(cam_x, cam_y)
+
+    def _draw_workshop_traders(self, cam_x: int, cam_y: int) -> None:
+        """The home traders of the last universes stand beside the pedestals (playtest
+        2026-12-05: in the workshop nobody could see them); they talk when Cloita is near."""
+        from src.sprite_render import ASSET_ROOT, blit_frame
+        from src.sprites import Animator
+        from src.workshop import TRADER_GREET_RANGE, TRADER_SPOTS
+
+        px, py = self.run.player.center
+        for trader, (x, y) in zip(self.run.active_traders, TRADER_SPOTS, strict=False):
+            if not (ASSET_ROOT / "charaktere" / f"{trader.key}.png").is_file():
+                continue
+            sheet, meta = self.sheet_cache.get("charaktere", trader.key)
+            near = math.dist((px, py), (x, y - 12)) <= TRADER_GREET_RANGE
+            anim = Animator(meta, "talk" if near and "talk" in meta.anims else "idle")
+            anim.update(self.clock_time % 60.0)
+            fh = meta.frame_size[1]
+            blit_frame(
+                self.canvas, sheet, meta, anim, float(x), y + 1 - fh + meta.anchor[1],
+                cam_x, cam_y,
+            )  # fmt: skip
 
     def _draw_station_placeholders(self, cam_x: int, cam_y: int) -> None:
         """Draw station sheets or fallback boxes for workshop stations (B28/B29/G23)."""

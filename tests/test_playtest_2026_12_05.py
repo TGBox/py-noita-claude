@@ -127,3 +127,55 @@ def test_sideways_caves_run_from_left_to_right() -> None:
             for x in range(0, world.width, 4)
         )
         assert open_cols > world.width / 4 * 0.6
+
+
+def test_training_dummy_shows_damage_and_stays_put() -> None:
+    from src.run import Run
+
+    run = Run(seed=6)
+    run.enter_workshop()
+    dummy = next(c for c in run.enemies.creatures if c.species == "trainings_attrappe")
+    y = dummy.y
+    dummy.hurt(12.0, "Test")
+    assert dummy.damage_taken >= 12.0, "the floaters show the number"
+    assert dummy.blood is None
+    run.world.fill_rect(int(dummy.x), int(dummy.y), int(dummy.x) + 4, int(dummy.y) + 4, 3)
+    dummy.unstick(run.world)
+    assert dummy.y == y, "nothing lifts it off the floor"
+
+
+def test_big_blast_leaves_no_rings() -> None:
+    from src import materials as mat
+    from src.projectiles import ProjectileSystem
+    from src.world import World
+
+    world = World(400, 300, seed=1)
+    world.reset(mat.FLESH)
+    system = ProjectileSystem()
+    system.pending_blasts.append([200, 150, 110, 0])
+    for _ in range(60):
+        if not system.pending_blasts:
+            break
+        system._step_big_blasts(world)
+    solid = [mat.FLESH]
+    left = sum(
+        world.get(200 + dx, 150 + dy) in solid
+        for dy in range(-70, 71, 2)
+        for dx in range(-70, 71, 2)
+        if dx * dx + dy * dy < 70 * 70
+    )
+    assert left == 0, "the inside of the crater is clean"
+
+
+def test_workshop_traders_stand_by_their_wares() -> None:
+    from src.run import Run
+    from src.workshop import SPELL_PEDESTALS
+
+    run = Run(seed=7)
+    run.start_multiverse_run()
+    run.choose_next_universe(0)
+    run.enter_workshop()
+    trader = run.active_traders[0]
+    offered = {o.key for o in run.trader_offers[trader.key]}
+    shop = [p.block for p in run.pickups if p.block and p.x in SPELL_PEDESTALS]
+    assert offered & set(shop), "the spells on the pedestals are the trader's"
