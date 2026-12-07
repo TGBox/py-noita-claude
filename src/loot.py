@@ -248,6 +248,8 @@ class Pickup:
         if self.block is None or self.block not in CATALOG:
             return _kind_label(self)  # gold, samples & co. have no block (Contract V11)
         block: Block = CATALOG[self.block]
+        if block.name_de.startswith(f"{block.category.value}:"):
+            return block.name_de  # "Zünder: Ansteckung", not "Zünder: Zünder: Ansteckung"
         return f"{block.category.value}: {block.name_de}"
 
     def update(self, world: World, dt: float) -> None:

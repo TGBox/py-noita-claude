@@ -2111,6 +2111,7 @@ class Run:
             self.multiverse = True
 
         self.in_workshop = True
+        self.rule = Rule()  # the last universe's rule stays behind (playtest 2026-12-07)
         self.menu_mode = ""
         self.exit_open = False  # the workshop has no anchor point; the portal frame leads on
 

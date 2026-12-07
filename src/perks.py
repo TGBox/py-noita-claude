@@ -27,7 +27,7 @@ PERKS: tuple[Perk, ...] = (
     Perk("wutdruesen", "Wutdrüsen", "Deine Geschosse richten 30 % mehr Schaden an.", (220, 60, 40)),
     Perk("perlenmagnet", "Goldmagnet", "Gold fliegt dir aus großer Entfernung zu.", (190, 20, 36)),
     Perk("dauerflug", "Ausdauernde Flughäute", "Deine Schwebekraft lädt sich auch in der Luft schnell auf.", (170, 200, 220)),
-    Perk("gaslunge", "Gaslunge", "Sporen und Ätzdampf schaden dir nicht.", (164, 128, 160)),
+    Perk("gaslunge", "Gaslunge", "Giftige Gase und Dämpfe schaden dir nicht.", (164, 128, 160)),
     Perk("schleimlaeufer", "Schleimläufer", "Schleim bremst dich nicht mehr.", (176, 172, 120)),
     Perk("blutsauger", "Blutsauger", "Blut aus der Phiole heilt dich (6 pro Schluck).", (150, 12, 24)),
     Perk("unerschoepflich", "Unerschöpfliche Drüsen", "Zauber mit Ladungen gehen dir nie mehr aus.", (120, 200, 255)),

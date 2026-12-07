@@ -1210,7 +1210,12 @@ class Game:
                 ASSET_ROOT / "umgebung" / f"{sprite_key}.json"
             ).exists()
 
-            is_player_here = near_st is not None and near_st.key == station.key
+            # wares or bonuses in reach carry their own hint: no name over them
+            is_player_here = (
+                near_st is not None
+                and near_st.key == station.key
+                and self.run.nearest_pickup() is None
+            )
 
             if sheet_exists:
                 _sheet, meta = self.sheet_cache.get("umgebung", sprite_key)
