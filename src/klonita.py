@@ -238,6 +238,7 @@ class Klonita:
         if (
             self.cooldowns["snack"] <= 0
             and body.max_hp > 0
+            and 0 < body.hp  # no snack for the dead (playtest 2026-12-07: she revived Cloita)
             and body.hp / body.max_hp < SNACK_BELOW
             and run.boss_script is None
         ):

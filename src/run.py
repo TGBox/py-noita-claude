@@ -1163,7 +1163,9 @@ class Run:
                         self.event = Event(spec=spec, remaining=spec.duration)
                         self.event.on_start(self)
                         self.klonita_trigger("event_start")
-        alive = not self.player.dead and self.outcome not in ("victory", "bad_ending")
+        if self.outcome == "dead":
+            self.player.hp = 0.0  # nothing brings the dead back (playtest 2026-12-07)
+        alive = not self.player.dead and self.outcome not in ("victory", "bad_ending", "dead")
         if not alive:
             controls = Controls(aim=controls.aim)
         self._clear_overlap()
@@ -3000,6 +3002,8 @@ class Run:
         if self.in_workshop:  # she rests on the couch (V18); only her tip quirk may fire
             klonita.update(dt, self)
             return
+        if self.player.dead:
+            return  # she mourns; no snacks, shields or helpers for the dead
         body = self.player.body
         share = body.hp / body.max_hp if body.max_hp > 0 else 1.0
         if share < LOW_HP_SHARE and not self._low_hp_warned and not self.player.dead:

@@ -4,6 +4,17 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _default_materials():
+    """Entering a universe activates its material set: give later tests the default back."""
+    yield
+    from src import materials as mat
+
+    mat.activate(mat.DEFAULT_SET)
+
 
 def test_echo_waits_in_the_open_not_in_the_secret_room(monkeypatch) -> None:
     import src.run as run_module
@@ -179,3 +190,21 @@ def test_workshop_traders_stand_by_their_wares() -> None:
     offered = {o.key for o in run.trader_offers[trader.key]}
     shop = [p.block for p in run.pickups if p.block and p.x in SPELL_PEDESTALS]
     assert offered & set(shop), "the spells on the pedestals are the trader's"
+
+
+def test_the_dead_stay_dead() -> None:
+    """Playtest 2026-12-07: after death Cloita could play on behind the death screen -
+    Klonita's snack healed her from 0 hp."""
+    from src.run import Controls, Run
+    from src.universes.catalog import ALL_UNIVERSES
+
+    run = Run(seed=3)
+    run.start_multiverse_run()
+    run.enter_universe(ALL_UNIVERSES["fleischwelt"])
+    run.enemies.creatures.clear()
+    x = run.player.x
+    run.player.hp = 0.0
+    for _ in range(120):
+        run.update(1 / 60, Controls(move=1, cast=True))
+    assert run.outcome == "dead" and run.player.hp == 0.0
+    assert abs(run.player.x - x) < 2 and not run.projectiles.items
