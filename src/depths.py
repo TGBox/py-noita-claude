@@ -37,6 +37,7 @@ class Depth:
     material_set: str = "koerper"  # which material set the universe loads (src/materials)
     rule: str = ""  # key of the universe rule (src/rules), "" for none
     size: tuple[int, int] | None = None  # world size in cells (None: the run's default)
+    layout: str = "organ"  # "organ": the classic cave net; "seitwaerts": Noita-like storeys
 
 
 DEPTHS: tuple[Depth, ...] = (

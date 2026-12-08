@@ -65,11 +65,15 @@ class World:
 
     def take_destroyed_cells(self) -> int:
         """Return and reset count of destroyed solid cells since last call (Card A03)."""
-        raise NotImplementedError("Card A03")
+        cells = self._destroyed_cells
+        self._destroyed_cells = 0
+        return cells
 
     def take_destroyed_gold_vein_cells(self) -> int:
         """Return and reset count of destroyed gold_vein cells since last call (Card A03)."""
-        raise NotImplementedError("Card A03")
+        gold = self._destroyed_gold_vein_cells
+        self._destroyed_gold_vein_cells = 0
+        return gold
 
     def reload(self, width: int | None = None, height: int | None = None) -> None:
         """New buffers (optionally another size) and a core for the active material set.
@@ -242,17 +246,28 @@ class World:
             elif KIND[current] in (EMPTY, GAS, FLAME) and (not sprinkle or rnd() < 0.4):
                 self.set_cell(x, y, material)
 
-    def explode(self, cx: int, cy: int, radius: int) -> int:
+    def explode(
+        self, cx: int, cy: int, radius: int, inner: int = 0, final: bool = True, full: int = 0
+    ) -> int:
         """Blast a crater. Returns the number of destroyed solid/powder cells.
 
         Harder materials only break closer to the centre (see ``HARDNESS_SHRINK``):
         a small spark chips flesh but bounces off bone, enamel needs a big blast.
+        With ``inner`` only the ring between ``inner`` and ``radius`` is blasted; the fiery
+        rim and the crumbling of loose bits wait for the ``final`` ring. ``full`` is the
+        radius the whole blast reaches: hardness and the ragged edge are measured from it,
+        otherwise every ring left its own ragged edge standing (playtest 2026-12-05: the
+        atom bomb's crater was full of concentric rings).
         """
         rnd = self.rng.random
         destroyed = 0
-        outer = max(0, radius - 2) ** 2
-        reach = [radius - shrink for shrink in HARDNESS_SHRINK]
+        total = max(radius, full)
+        outer = max(0, total - 2) ** 2
+        reach = [total - shrink for shrink in HARDNESS_SHRINK]
+        skip = inner * inner  # a ring of a big blast: the inside went off in earlier frames
         for dx, dy in disc_offsets(radius):
+            if skip and dx * dx + dy * dy < skip:
+                continue
             x, y = cx + dx, cy + dy
             if not (0 <= x < self.width and 0 <= y < self.height):
                 continue
@@ -269,10 +284,17 @@ class World:
             elif KIND[current] in (SOLID, POWDER):
                 if dist2 <= (limit * 0.7) ** 2 or rnd() < 0.6:
                     debris, chance = DEBRIS[current]
+                    old_mat = self.grid[y * self.width + x]
                     self.set_cell(x, y, debris if rnd() < chance else AIR)
+                    if KIND[old_mat] in (SOLID, POWDER) and old_mat != BEDROCK:
+                        self._destroyed_cells += 1
+                        if old_mat == mat.GOLD_VEIN:
+                            self._destroyed_gold_vein_cells += 1
                     destroyed += 1
-            elif current == AIR and dist2 > outer and rnd() < 0.12:
+            elif final and current == AIR and dist2 > outer and rnd() < 0.12:
                 self.set_cell(x, y, mat.FIRE)
+        if not final:
+            return destroyed
         return destroyed + self.crumble_loose(cx, cy, radius + 2)
 
     def electrify(self, cx: int, cy: int, radius: int) -> int:
@@ -307,7 +329,12 @@ class World:
                 limit = radius - HARDNESS_SHRINK[HARDNESS[current]]
                 if limit < 0 or dx * dx + dy * dy > limit * limit:
                     continue
+            old_mat = self.grid[y * self.width + x]
             self.set_cell(x, y, AIR)
+            if KIND[old_mat] in (SOLID, POWDER) and old_mat != BEDROCK:
+                self._destroyed_cells += 1
+                if old_mat == mat.GOLD_VEIN:
+                    self._destroyed_gold_vein_cells += 1
             dug += 1
         return dug
 

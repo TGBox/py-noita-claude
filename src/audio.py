@@ -24,7 +24,10 @@ from src.sounds import SAMPLE_RATE, asset_dir, custom_files, synthesize_all
 
 VOLUME = 0.6
 QUIET = {"cast": 0.45, "pearl": 0.7}  # frequent sounds are played softer
-MIN_INTERVAL = {"cast": 0.07, "pearl": 0.05, "hurt": 0.2}  # seconds between repeats
+# seconds between repeats; picking up a whole pile of spells at once stacked dozens of
+# copies into one shrill, loud chord (playtest 2026-12-08)
+MIN_INTERVAL = {"cast": 0.07, "pearl": 0.05, "hurt": 0.2, "pickup": 0.08, "kick": 0.08}
+DEFAULT_INTERVAL = 0.03  # no sound starts twice within this time
 MUSIC_VOLUME = 0.5
 MUSIC_FADE_MS = 1500
 CACHE_VERSION = 1
@@ -76,7 +79,7 @@ class Audio:
         if not self.enabled or self.muted or name not in self.sounds:
             return
         now = time.monotonic()
-        if now - self._last_played.get(name, -1.0) < MIN_INTERVAL.get(name, 0.0):
+        if now - self._last_played.get(name, -1.0) < MIN_INTERVAL.get(name, DEFAULT_INTERVAL):
             return
         self._last_played[name] = now
         sound = self._rng.choice(self.sounds[name])
