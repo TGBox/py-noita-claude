@@ -689,7 +689,14 @@ def draw_creatures(
         if sheet_cache is not None and _has_sheets(sheet_cache, creature):
             facing_right = creature.facing >= 0
             is_windup = getattr(creature, "state", "") == "windup"
-            flash = 1.0 if is_windup else (1.0 if getattr(creature, "flash", 0.0) > 0.0 else 0.0)
+            # a lighter flash, not a white silhouette: under steady fire a boss stayed a
+            # white blob for the whole fight (playtest 2026-12-08)
+            if getattr(creature, "flash", 0.0) > 0.0:
+                flash = HIT_FLASH
+            elif is_windup:
+                flash = WINDUP_FLASH
+            else:
+                flash = 0.0
 
             anim_state = (
                 getattr(creature, "anim_state", None) or getattr(creature, "state", None) or "idle"
@@ -773,6 +780,8 @@ def draw_creatures(
             canvas.fill(HEALTH_BAR, (x, y - 3, width, 1))
 
 
+HIT_FLASH = 0.45  # how much a hit lightens a sprite (1.0 = pure white)
+WINDUP_FLASH = 0.25  # the tell before an attack
 PLACEHOLDER_FILL = (190, 70, 170)
 PLACEHOLDER_EDGE = (40, 10, 40)
 

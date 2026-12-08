@@ -475,6 +475,26 @@ def _draw_agent_abteilungsleiter_frame(
     return c
 
 
+def _draw_ratsmitglied_frame(offset_y: int = 0, stamp: int = 0) -> PixelCanvas:
+    """A council member of the headquarters: black robe, red sash, white ruff and a
+    powdered wig, a stamp in hand (playtest 2026-12: drawn as a magenta box before)."""
+    c = PixelCanvas(20, 26)
+    y0 = 2 + offset_y
+    draw_shaded_rect(c, 5, y0 + 9, 14, y0 + 22, SUIT_DARK)
+    draw_segment_line(c, 6, y0 + 10, 13, y0 + 18, TIE_RED.mid, 2)
+    draw_shaded_ellipse(c, 9, y0 + 9, 4, 1, SHIRT_WHITE)
+    draw_shaded_ellipse(c, 9, y0 + 5, 3, 3, MASK_PALE)
+    _seal_mark(c, 9, y0 + 5)
+    for x in (5, 13):
+        draw_shaded_ellipse(c, x, y0 + 5, 1, 3, PAPER_CREAM)
+    draw_shaded_rect(c, 6, y0, 12, y0 + 2, PAPER_CREAM)
+    sy = y0 + 12 - stamp * 3
+    draw_shaded_rect(c, 15, sy, 18, sy + 3, WOOD_STAMP)
+    c.set_px(16, sy + 3, TIE_RED.highlight)
+    apply_dark_outline(c)
+    return c
+
+
 def build_agent_sheets(out_dir: Path = ASSET_ROOT) -> list[Path]:
     """Build charaktere/agent_*.{png,json} (Card B03)."""
     paths: list[Path] = []
@@ -568,6 +588,24 @@ def build_agent_sheets(out_dir: Path = ASSET_ROOT) -> list[Path]:
         anchor=(13, 26),
         fps={"idle": 5.0, "walk": 7.0, "fly": 7.0, "windup": 6.0, "attack": 10.0, "hurt": 8.0, "dead": 1.0},
         glow=[{"offset": [13, 3], "color": [255, 215, 0], "radius": 14}],
+        out_dir=out_dir,
+    )
+    paths.extend([p, j])
+
+    rm_anims = {
+        "idle": [_draw_ratsmitglied_frame(y, 0) for y in (0, 0, 1, 0)],
+        "walk": [_draw_ratsmitglied_frame(y, 0) for y in (0, -1, 0, -1)],
+        "windup": [_draw_ratsmitglied_frame(0, 1), _draw_ratsmitglied_frame(-1, 2)],
+        "attack": [_draw_ratsmitglied_frame(1, 0), _draw_ratsmitglied_frame(0, 0)],
+        "hurt": [_draw_ratsmitglied_frame(1, 0), _draw_ratsmitglied_frame(0, 0)],
+        "dead": [_draw_ratsmitglied_frame(2, 0)],
+    }
+    p, j = save_sheet(
+        "charaktere",
+        "ratsmitglied",
+        rm_anims,
+        anchor=(10, 24),
+        fps={"idle": 3.0, "walk": 6.0, "windup": 6.0, "attack": 10.0, "hurt": 8.0, "dead": 1.0},
         out_dir=out_dir,
     )
     paths.extend([p, j])

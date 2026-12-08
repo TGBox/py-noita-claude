@@ -531,21 +531,21 @@ AGENT_ABTEILUNGSLEITER = CreatureSpec(
 )  # fmt: skip
 
 BOESE_KAISERIN = CreatureSpec(
-    "boese_kaiserin", "Böse Kaiserin", width=28, height=36, hp=3500, flying=False, speed=45, sight=600,
+    "boese_kaiserin", "Kaiserin Cloita", width=28, height=36, hp=3500, flying=False, speed=45, sight=600,
     stance="hostile", faction="boese_ichs", is_boss=True, boss=True,
     abilities=(Ability("ranged", "beam"), Ability("summon", "agent_streife", 4.0)),
     windup_time=0.5, recover_time=0.2, pearls=200,
 )  # fmt: skip
 
 BOESE_GUTE = CreatureSpec(
-    "boese_gute", "Böse Gute", width=26, height=34, hp=3200, flying=True, speed=50, sight=600,
+    "boese_gute", "Die Gütige Cloita", width=26, height=34, hp=3200, flying=True, speed=50, sight=600,
     stance="hostile", faction="boese_ichs", is_boss=True, boss=True,
     abilities=(Ability("aura", "heal_allies", 60.0), Ability("ranged", "holy_burst")),
     windup_time=0.5, recover_time=0.2, pearls=200,
 )  # fmt: skip
 
 BOESE_OMEGA = CreatureSpec(
-    "boese_omega", "Böse Omega", width=32, height=40, hp=3800, flying=True, speed=40, sight=600,
+    "boese_omega", "Cloita-Ω", width=32, height=40, hp=3800, flying=True, speed=40, sight=600,
     stance="hostile", faction="boese_ichs", is_boss=True, boss=True,
     abilities=(Ability("split", "omega"), Ability("ranged", "void_blast")),
     windup_time=0.5, recover_time=0.2, pearls=200,

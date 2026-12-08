@@ -652,7 +652,7 @@ def draw_empress_bargain_menu(
     sw, sh = surface.get_size()
     s = ui.scale_of(surface)
     ui.shade(surface, 225)
-    ui.text(surface, "Die Böse Kaiserin bietet dir an:", (sw / 2, sh * 0.32), round(20 * s),
+    ui.text(surface, "Kaiserin Cloita, dein böses Ich, bietet dir an:", (sw / 2, sh * 0.32), round(20 * s),
             ui.DIM, anchor="center")  # fmt: skip
     ui.text(surface, "„Herrsche mit mir.“", (sw / 2, sh * 0.39), round(30 * s), ui.GOLD,
             heading=True, anchor="center")  # fmt: skip

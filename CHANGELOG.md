@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-08 (967aa7b): fix(playtest): Proben, Zauberfilter, Controller-Menues, Gold-Exploit
+- 2026-12-08 (b863dd3): fix(playtest): Urauge im Fels, Ton, Schwarze Liste im Rucksack, Endkampf
+- 2026-12-08 (049f447): fix(playtest): Proben, Zauberfilter, Controller-Menues, Gold-Exploit
 - 2026-12-07 (8dd8ec1): fix(werkstatt): Keine Universumsregel in der Werkstatt, sauberere Hinweise
 - 2026-12-07 (58bd751): fix(tod): Nach dem Tod laeuft das Spiel nicht mehr weiter
 - 2026-12-05 (4b23e01): fix(playtest): Attrappe, Atombombenkrater, Klonita, Haendler und Tooltip

@@ -674,6 +674,32 @@ def _draw_huepfling(offset_y: int = 0, squash: int = 0) -> PixelCanvas:
     return c
 
 
+def _draw_glibberkuh(offset_y: int = 0, stride: int = 0, graze: int = 0) -> PixelCanvas:
+    """A grazing cow of mint jelly with candy spots (playtest 2026-12: it had no sprite)."""
+    c = PixelCanvas(20, 16)
+    y0 = 3 + offset_y
+    # four stubby jelly legs
+    for x, shift in ((5, stride), (8, -stride), (12, stride), (15, -stride)):
+        draw_shaded_rect(c, x + shift, y0 + 8, x + shift + 1, y0 + 11, JELLY_CYAN)
+    # wobbly body with pink and lime candy spots
+    draw_shaded_ellipse(c, 10, y0 + 6, 7, 4, JELLY_CYAN)
+    c.set_px(8, y0 + 5, JELLY_PINK.mid)
+    c.set_px(9, y0 + 5, JELLY_PINK.light)
+    c.set_px(12, y0 + 7, JELLY_LIME.mid)
+    c.set_px(13, y0 + 6, JELLY_LIME.light)
+    c.set_px(6, y0 + 4, WHITE_PX)
+    # head lowered while grazing, two sugar horns
+    hy = y0 + 4 + graze
+    draw_shaded_ellipse(c, 17, hy, 2, 2, JELLY_PINK)
+    c.set_px(16, hy - 3, WHITE_PX)
+    c.set_px(18, hy - 3, WHITE_PX)
+    c.set_px(18, hy - 1, DARK_INK)
+    # tail
+    draw_segment_line(c, 3, y0 + 4, 1, y0 + 6 - graze, JELLY_CYAN.light, 1)
+    apply_dark_outline(c)
+    return c
+
+
 def _draw_glibberteiler(offset_y: int = 0, split_gap: int = 0) -> PixelCanvas:
     c = PixelCanvas(22, 18)
     y0 = 3 + offset_y
@@ -1193,5 +1219,23 @@ def build_creature_sheets(
                 out_dir=out_dir,
             )
             paths.extend([p, j])
+
+    if universe_key in (None, "glibbria"):  # the quest cow is no native: built by hand
+        anims = {
+            "idle": [_draw_glibberkuh(0, 0, g) for g in (0, 1, 2, 1)],
+            "walk": [_draw_glibberkuh(y, s) for y, s in ((0, 0), (-1, 1), (0, 0), (-1, -1))],
+            "windup": [_draw_glibberkuh(-1, 0), _draw_glibberkuh(0, 1)],
+            "attack": [_draw_glibberkuh(0, 1, 1), _draw_glibberkuh(0, 0)],
+            "hurt": [_draw_glibberkuh(1), _draw_glibberkuh(0)],
+        }
+        p, j = save_sheet(
+            "kreaturen",
+            "glibberkuh",
+            anims,
+            anchor=(10, 14),
+            fps={"idle": 3.0, "walk": 6.0, "windup": 6.0, "attack": 8.0, "hurt": 8.0},
+            out_dir=out_dir,
+        )
+        paths.extend([p, j])
 
     return paths

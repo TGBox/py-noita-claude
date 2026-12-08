@@ -505,6 +505,35 @@ SECRET_SHELL = 4  # bone wall around it
 SECRET_CLEARANCE = 30  # solid tissue needed around the spot (so it stays hidden)
 
 
+def secret_intact(world: World, point: tuple[int, int]) -> bool:
+    """Is the sealed chamber at ``point`` still there (hollow inside, walled all round)?"""
+    x, y = point
+    outer = SECRET_RADIUS + SECRET_SHELL
+    w, h = world.width, world.height
+    if not (outer <= x < w - outer and outer <= y < h - outer):
+        return False
+    grid = world.grid
+    if BLOCKS_BODY[grid[y * w + x]]:
+        return False
+    ring = [(dx, dy) for dx, dy in disc_offsets(outer) if dx * dx + dy * dy > (SECRET_RADIUS + 1) ** 2]
+    solid = sum(1 for dx, dy in ring if BLOCKS_BODY[grid[(y + dy) * w + x + dx]])
+    return solid >= 0.9 * len(ring)
+
+
+def ensure_secret_chamber(
+    world: World, level: Level
+) -> Level:
+    """A universe's terrain is shaped after the organism was carved: islands, seas and
+    side caves can cut the secret chamber away and leave the Urauge floating in the open
+    (playtest 2026-12-08, Glibbria). Then a new chamber is sealed into solid ground; if
+    none fits anywhere, this depth has no Urauge."""
+    from dataclasses import replace
+
+    if level.secret is None or secret_intact(world, level.secret):
+        return level
+    return replace(level, secret=_secret_chamber(world, level.spawn, level.exit))
+
+
 def _secret_chamber(
     world: World, spawn: tuple[int, int], exit_point: tuple[int, int]
 ) -> tuple[int, int] | None:

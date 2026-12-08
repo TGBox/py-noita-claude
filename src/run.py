@@ -83,7 +83,13 @@ from src.universes.model import SHAPES, Universe
 from src.wand import PRESETS, Shot, Wand, WandSpec
 from src.workshop import WorkshopLayout
 from src.world import World
-from src.worldgen import Level, ensure_path, generate_level, generate_sanctum
+from src.worldgen import (
+    Level,
+    ensure_path,
+    ensure_secret_chamber,
+    generate_level,
+    generate_sanctum,
+)
 
 SIM_DT = 1.0 / SIM_HZ
 BLAST_DAMAGE = 3.0  # damage per blast radius cell at point blank
@@ -720,6 +726,7 @@ class Run:
             universe_features.flood(
                 self.world, self.universe.key, rng, keep + self._level_keep(), shaped
             )
+            self.level = ensure_secret_chamber(self.world, self.level)
             self.world.wake_all()
         elif self.universe_key != "fleischwelt":
             self.level = generate_level(
@@ -1303,6 +1310,10 @@ class Run:
         out_events: list[tuple[str, dict[str, Any]]] = []
         if self.boss_script is not None and not self.boss_script.boss.dead:
             self.boss_script.update(dt, self)
+        if self.in_final or self.in_headquarters:
+            from src.bosses import scaling
+
+            scaling.update(self, dt)
         for script in self.extra_scripts:
             if not script.boss.dead:
                 script.update(dt, self)
@@ -2873,6 +2884,9 @@ class Run:
         bx, by = evil_homes.boss_spot(self.world, (spec.width, spec.height))
         boss = self.enemies.spawn(species, bx, by)
         boss.max_hp = boss.hp = float(EVIL_HP[species])
+        from src.bosses import scaling
+
+        scaling.mark(boss)  # the last fight grows with the player (playtest 2026-12-08)
         self.boss_script = make_boss_script(boss)
         self.in_final = True
         self._final_timers = {"press": evil_homes.PRESS_INTERVAL, "cannon": 0.0, "stamp": 0.0}

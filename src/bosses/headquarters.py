@@ -97,6 +97,9 @@ class HeadquartersController:
         else:
             boss.max_hp = boss.hp = float(OBER_CLOITA_HP)
         boss.in_headquarters = True
+        from src.bosses import scaling
+
+        scaling.mark(boss)  # the last fights grow with the player
         self._alive = [boss]
         script = make_boss_script(boss)
         if script is not None:

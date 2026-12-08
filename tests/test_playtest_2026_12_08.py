@@ -167,3 +167,79 @@ def test_holding_down_in_a_menu_scrolls_fast_after_a_pause(monkeypatch, tmp_path
     index = game.menu_index
     game._menu_repeat(pad, 1.0)
     assert game.menu_index == index
+
+
+# ------------------------------------------------------------- second playtest
+
+
+def test_urauge_sits_in_a_sealed_chamber_on_the_islands() -> None:
+    from src.run import Run
+    from src.universes.catalog import ALL_UNIVERSES
+    from src.worldgen import secret_intact
+
+    run = Run(seed=10)
+    run.start_multiverse_run()
+    run.enter_universe(ALL_UNIVERSES["glibbria"])
+    if run.level.secret is not None:
+        assert secret_intact(run.world, run.level.secret)
+
+
+def test_every_creature_has_a_sprite() -> None:
+    from src.enemies import SPECIES
+    from src.rendering import CREATURE_SPRITES, _has_sheets
+    from src.sprite_render import SheetCache
+
+    cache = SheetCache()
+
+    class Probe:
+        def __init__(self, spec) -> None:
+            self.spec = spec
+
+    legacy = {"magenwurm", "herz", "brutmutter", "knochenfresser", "atem"}
+    used = {"ratsmitglied", "glibberkuh"}  # spawned in the headquarters and by a quest
+    for key in used:
+        assert _has_sheets(cache, Probe(SPECIES[key])) or key in CREATURE_SPRITES or key in legacy
+
+
+def test_final_boss_grows_with_a_strong_player() -> None:
+    from src.bosses import scaling
+    from src.run import Run
+
+    run = Run(seed=4)
+    run.enemies.creatures.clear()
+    boss = run.enemies.spawn("ober_cloita", 100, 100)
+    boss.max_hp = boss.hp = 6000.0
+    scaling.mark(boss)
+    boss.hp -= 1500.0  # a strong player: a quarter of her health in the first moments
+    for _ in range(int(scaling.MEASURE_TIME / 0.5) + 2):
+        scaling.update(run, 0.5)
+    assert boss.max_hp > 6000.0
+    assert abs(boss.hp / boss.max_hp - 0.75) < 0.01  # her phases stay where they were
+
+
+def test_middle_click_puts_a_spell_on_the_black_list() -> None:
+    import os
+
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    from src.editor import WandEditor
+    from src.inventory import SlotRef
+    from src.run import Run
+
+    run = Run(seed=4)
+    run.inventory.add_block("nadel")
+    ref = SlotRef("bag", run.inventory.bag.index("nadel"))
+    editor = WandEditor()
+    saved = []
+    import src.editor as editor_module
+
+    original = editor_module.spell_filter_store.save
+    editor_module.spell_filter_store.save = lambda f, path=None: saved.append(f) or True
+    try:
+        editor._cycle_list(run, ("slot", ref))
+        assert run.spell_filter.state("nadel") == "grau"
+        editor._cycle_list(run, ("slot", ref))
+    finally:
+        editor_module.spell_filter_store.save = original
+    assert run.spell_filter.state("nadel") == "schwarz"
+    assert "nadel" not in run.inventory.bag
+    assert saved

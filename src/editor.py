@@ -58,20 +58,26 @@ class WandEditor:
             full = "Der Beutel ist voll." if ref.kind == "wand" else "Die Augmentation in der Hand ist voll."
             self.notice, self.notice_time = full, NOTICE_TIME
 
-    def _toggle_grey(self, run, target) -> None:
-        """Middle click on a spell: put it on the grey list or take it off (all runs)."""
+    def _cycle_list(self, run, target) -> None:
+        """Middle click on a spell: erlaubt -> Grauliste -> Schwarze Liste -> erlaubt
+        (all runs). On the black list it is deleted at once (playtest 2026-12-08)."""
         if target is None or target[0] != "slot":
             return
         key = run.inventory.get(target[1])
         if key is None:
             return
         spell_filter = run.spell_filter
-        if spell_filter.state(key) == "grau":
-            spell_filter.set_state(key, "")
-            note = f"{CATALOG[key].name_de}: von der Grauliste genommen."
+        state = spell_filter.cycle(key)
+        name = CATALOG[key].name_de
+        if state == "grau":
+            note = f"{name}: auf der Grauliste. Mittelklick noch einmal: Schwarze Liste."
+        elif state == "schwarz":
+            note = f"{name}: Schwarze Liste – gelöscht und nie mehr angeboten."
+            removed = run.inventory.remove_keys({key}, wands=True)
+            if removed:
+                note = f"{name}: Schwarze Liste – {removed[key]}× gelöscht, nie mehr angeboten."
         else:
-            spell_filter.set_state(key, "grau")
-            note = f"{CATALOG[key].name_de}: auf der Grauliste."
+            note = f"{name}: wieder erlaubt."
         spell_filter_store.save(spell_filter)
         run.sync_excluded_blocks()
         self.notice, self.notice_time = note, NOTICE_TIME
@@ -118,7 +124,7 @@ class WandEditor:
             return
         current = self._layout(run)
         if event.button == 2 and event.type == pygame.MOUSEBUTTONDOWN:
-            self._toggle_grey(run, self._target(current, event.pos))
+            self._cycle_list(run, self._target(current, event.pos))
             return
         if event.button == 3 and event.type == pygame.MOUSEBUTTONDOWN:
             target = self._target(current, event.pos)
@@ -323,7 +329,7 @@ class WandEditor:
         right = "Rechtsklick: löschen (Schalter an)" if on else "Rechtsklick / Doppelklick"
         hint = (
             f"Ziehen: verschieben | {right}: zwischen Hand-Augmentation und Beutel | "
-            "Mittelklick: Grauliste | Tab / ESC: schließen"
+            "Mittelklick: Grau-/Schwarze Liste | Tab / ESC: schließen"
         ) if not on else (
             "Ziehen: verschieben | Rechtsklick: LÖSCHEN | Doppelklick: zwischen Hand-Augmentation "
             "und Beutel | Tab / ESC: schließen"
@@ -408,7 +414,11 @@ class WandEditor:
             amount = run.inventory.count(value)
             title = f"{block.name_de} ×{amount}" if amount > 1 else block.name_de
             grey = run.spell_filter.state(key) == "grau"
-            mark = "Auf der Grauliste (Mittelklick: entfernen)" if grey else "Mittelklick: auf die Grauliste"
+            mark = (
+                "Auf der Grauliste (Mittelklick: Schwarze Liste = löschen)"
+                if grey
+                else "Mittelklick: Grauliste, zweimal: Schwarze Liste (löscht)"
+            )
             lines = [*block_lines(block), mark]
             return HoverInfo(title, lines, (232, 214, 180), "pickup", block=key)
         if kind == "wand":

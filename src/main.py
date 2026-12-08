@@ -966,7 +966,7 @@ class Game:
         depth_before, sanctum_before = self.run.depth_index, self.run.in_sanctum
         for blast in self.run.update(dt, controls, self._sim_area()):
             self._on_blast(blast)
-        for event in self.run.events:
+        for event in dict.fromkeys(self.run.events):  # each sound once per frame
             self.audio.play(event)
         self._note_discoveries()
         self._show_messages()

@@ -46,6 +46,12 @@ CATEGORY_DE = {
     Category.PAYLOAD: "Füllung (Material, das das Geschoss bringt)",
 }
 CREATURE_INFO_DE: dict[str, str] = {
+    # the evil selves: Cloitas from other universes that went wrong (playtest 2026-12-08)
+    "boese_kaiserin": "Dein böses Ich: eine Cloita, die ein Universum erobert hat.",
+    "boese_gute": "Dein böses Ich: eine Cloita, die eine Sekte des Lichts anführt.",
+    "boese_omega": "Dein böses Ich: eine Cloita, die sich zur Maschine umgebaut hat.",
+    "ober_cloita": "Alle bösen Ichs und Räte, zu einer Cloita verschmolzen.",
+    "ratsmitglied": "Maskierter Rat der Behörde. Unter der Maske: noch eine Cloita.",
     "made": "Kriecht heran, springt und beißt.",
     "schwaermer": "Fliegt umher und spuckt Säurebatzen.",
     "knochenspeier": "Hängt an der Decke und schießt Knochennadeln.",
