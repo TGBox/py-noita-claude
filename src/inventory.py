@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from src.samples import SAMPLE_ALIASES, SAMPLE_STACK, SAMPLES
@@ -318,6 +319,42 @@ class Inventory:
         else:
             self._put(ref, None)
         return key
+
+    def empty_wands(self) -> tuple[int, int]:
+        """Move every block out of every wand into the bag (nothing is deleted).
+
+        Returns (moved, left): blocks that went into the bag and blocks that stayed in a
+        wand because the bag was full."""
+        moved = left = 0
+        for w, wand in enumerate(self.wands):
+            for index in range(wand.capacity):
+                ref = SlotRef("wand", index, w)
+                key = self.get(ref)
+                if key is None:
+                    continue
+                if self.add_block(key):
+                    self._put(ref, None)
+                    moved += 1
+                else:
+                    left += 1
+        return moved, left
+
+    def remove_keys(self, keys: Collection[str], *, wands: bool = False) -> dict[str, int]:
+        """Delete every block whose key is in ``keys`` from the bag (and the wands).
+
+        Returns how many of each key were removed."""
+        removed: dict[str, int] = {}
+        for index, key in enumerate(self.bag):
+            if key is not None and key in keys:
+                removed[key] = removed.get(key, 0) + self.count(SlotRef("bag", index))
+                self._put(SlotRef("bag", index), None)
+        if wands:
+            for w, wand in enumerate(self.wands):
+                for index, key in enumerate(list(wand.slots)):
+                    if key is not None and key in keys:
+                        removed[key] = removed.get(key, 0) + 1
+                        self._put(SlotRef("wand", index, w), None)
+        return removed
 
     def remove_wand(self, index: int) -> WandSpec | None:
         """Take a wand out of the inventory (one always stays). Returns its contents."""

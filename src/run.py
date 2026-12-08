@@ -51,6 +51,7 @@ from src.loot import (
     place_loot,
     random_block,
     scatter_pearls,
+    set_excluded_blocks,
     wand_price,
 )
 from src.materials import (
@@ -71,6 +72,7 @@ from src.projectiles import build as build_projectile
 from src.records import Records
 from src.rules import RULE_KEYS, Rule, apply_player_rules
 from src.settings import MAX_SIM_STEPS_PER_FRAME, SIM_HZ, WORLD_HEIGHT, WORLD_WIDTH
+from src.spell_filter import SpellFilter
 from src.spells import CATALOG, Block, resolve_payload_material
 from src.universes import features as universe_features
 from src.universes.catalog import BY_KEY as UNIVERSE_BY_KEY
@@ -303,6 +305,12 @@ class Run:
         self._gold_vein_remainder: int = 0
         self.universe: Universe = UNIVERSE_BY_KEY.get(universe_key, UNIVERSES[0])
         self.portal_index: int = 0
+        # the player's grey and black spell lists (all runs; main loads the saved ones)
+        self.spell_filter = SpellFilter()
+        self.rejected_blocks: set[str] = set()  # spells thrown away this run
+        self.menu_note = ""  # feedback line in the fabricator / trader menus
+        self.menu_note_ok = True
+        self.menu_note_time = 0.0
         self.new_run()
 
     @property
@@ -351,6 +359,8 @@ class Run:
 
         self.plan = RunPlan(self.seed)  # only tells which evil self belongs to this seed
         self.multiverse = False  # the old organism descent (sandbox)
+        self.rejected_blocks = set()
+        self.sync_excluded_blocks()
         self._reset()
         if self.universe_key != "fleischwelt":
             # a single universe outside a run plan (tests, bot): with its own material set,
@@ -483,6 +493,7 @@ class Run:
         spread = self.rng.uniform(0.7, 1.3)  # a dropped stack scatters a little
         item.vx, item.vy = side * DROP_TOSS * spread, -DROP_TOSS * spread
         item.seen = True
+        item.rejected = True
         self.pickups.append(item)
         self.events.append("kick")
         self._log("abgelegt", gegenstand=item.label_de)
@@ -492,6 +503,9 @@ class Run:
         if ref.kind == "wand" and not self.can_edit_wands:
             return False
         count = self.inventory.count(ref)  # a stack is dropped as a whole
+        key = self.inventory.get(ref)
+        if key is not None:
+            self.reject_block(key)
         for _ in range(count):
             key = self.inventory.take(ref)
             if key is None:
@@ -515,6 +529,50 @@ class Run:
         self._drop(Pickup(0, 0, flask=flask))
         return True
 
+    # ------------------------------------------------- the player's spell lists
+
+    def sync_excluded_blocks(self) -> None:
+        """Loot and shops leave out black-listed and thrown-away spells."""
+        set_excluded_blocks(self.spell_filter.black | self.rejected_blocks)
+
+    def reject_block(self, key: str) -> None:
+        """The player threw ``key`` away: nothing offers it again this run."""
+        if key in CATALOG and key not in self.rejected_blocks:
+            self.rejected_blocks.add(key)
+            self.sync_excluded_blocks()
+
+    def purge_blacklisted(self) -> None:
+        """Black-listed spells vanish as soon as they land in the inventory."""
+        if self.sandbox or not self.spell_filter.black:
+            return
+        removed = self.inventory.remove_keys(self.spell_filter.black, wands=True)
+        for key, amount in removed.items():
+            count = f"{amount}× " if amount > 1 else ""
+            self.messages.append(f"{count}{CATALOG[key].name_de} gelöscht (Schwarze Liste).")
+
+    def trash_grey_listed(self) -> str:
+        """Throw every grey-listed spell in the bag into the bin. Returns a German note."""
+        if not self.spell_filter.grey:
+            return "Die Grauliste ist leer (Pause → Zauberfilter)."
+        removed = self.inventory.remove_keys(self.spell_filter.grey)
+        if not removed:
+            return "Kein Zauber der Grauliste im Beutel."
+        total = sum(removed.values())
+        self.events.append("kick")
+        return f"{total} Zauber der Grauliste in den Mülleimer geworfen."
+
+    def empty_all_wands(self) -> str:
+        """Move every spell of every wand into the bag (nothing is deleted)."""
+        if not self.can_edit_wands:
+            return "Augmentationen umbauen geht nur im Sanktum."
+        moved, left = self.inventory.empty_wands()
+        if not moved and not left:
+            return "Die Augmentationen sind schon leer."
+        note = f"{moved} Zauber in den Beutel gelegt."
+        if left:
+            note += f" {left} passten nicht mehr hinein."
+        return note
+
     def delete_item(self, source: tuple[str, Any]) -> str:
         """Destroy a thing from the inventory screen for good (the "Löschen" field and
         right click). Returns a German note ("" if fine)."""
@@ -522,6 +580,9 @@ class Run:
         if kind == "slot":
             if value.kind == "wand" and not self.can_edit_wands:
                 return "Augmentationen umbauen geht nur im Sanktum."
+            key = self.inventory.get(value)
+            if key is not None:
+                self.reject_block(key)
             while self.inventory.take(value) is not None:  # a stack goes as a whole
                 pass
         elif kind == "wand":
@@ -857,6 +918,7 @@ class Run:
             "favoured": sorted(self.favoured_blocks),
             "bag": list(self.inventory.bag),
             "bag_counts": list(self.inventory.counts),
+            "rejected_blocks": sorted(self.rejected_blocks),
             "flasks": [[flask.key, flask.amount] for flask in self.flasks],
             "flask_active": self.flask_index,
             "rng": [version, list(internal), gauss],
@@ -985,6 +1047,8 @@ class Run:
         self.inventory.set_bag(bag, counts if isinstance(counts, list) else None)
         self.inventory.select(int(data.get("active", 0)))
         self.favoured_blocks = frozenset(key for key in data.get("favoured", ()) if key in CATALOG)
+        self.rejected_blocks = {k for k in data.get("rejected_blocks", ()) if k in CATALOG}
+        self.sync_excluded_blocks()
         saved_flasks = data.get("flasks")
         if not isinstance(saved_flasks, list):
             saved_flasks = [data.get("flask")]  # saves from before several flasks
@@ -1142,6 +1206,8 @@ class Run:
         self.emitted_events = []
         self.last_aim = controls.aim
         self.time_in_depth += dt
+        self.menu_note_time = max(0.0, self.menu_note_time - dt)
+        self.purge_blacklisted()
         if not self.outcome:
             self.stats["time"] += dt
 
@@ -1925,7 +1991,9 @@ class Run:
                 self.flasks.append(item.flask)
                 self.flask_index = len(self.flasks) - 1
             else:  # hands full: swap with the flask in hand
-                self.pickups.append(Pickup(item.x, item.y, flask=self.flask, seen=True))
+                self.pickups.append(
+                    Pickup(item.x, item.y, flask=self.flask, seen=True, rejected=True)
+                )
                 self.flask = item.flask
             self.events.append("pickup")
             return
@@ -1934,7 +2002,7 @@ class Run:
             dropped = self.inventory.add_wand(item.wand)
             self.pickups.remove(item)
             if dropped is not None:
-                self.pickups.append(Pickup(item.x, item.y, wand=dropped))
+                self.pickups.append(Pickup(item.x, item.y, wand=dropped, seen=True, rejected=True))
             self.events.append("pickup")
         elif item.block is not None and self.inventory.add_block(item.block):
             self._discover_blocks((item.block,))
@@ -1954,6 +2022,9 @@ class Run:
         amount = max(1, item.amount) if kind != "gold" else max(0, item.amount)
         if kind == "sample":
             if self.inventory.add_sample(item.item_key, amount) <= 0:
+                note = "Probenbeutel voll: keine weitere Probensorte passt hinein."
+                if not self.messages or self.messages[-1] != note:
+                    self.messages.append(note)
                 return False  # all slots full: the sample stays on the ground
             self.events.append("pickup")
         elif kind == "gold":
@@ -2243,7 +2314,10 @@ class Run:
             key = random_block(self.rng, favoured=self.favoured_blocks, level=level)
             wares.append((key, module_price(CATALOG[key].rarity_tier, stage, self.price_factor)))
         if stage >= 2 and not any(CATALOG[k].rarity_tier == 3 for k, _p in wares):
-            rare = self.rng.choice([k for k, b in CATALOG.items() if b.rarity_tier == 3])
+            from src.loot import EXCLUDED_BLOCKS
+
+            rares = [k for k, b in CATALOG.items() if b.rarity_tier == 3 and not b.retired]
+            rare = self.rng.choice([k for k in rares if k not in EXCLUDED_BLOCKS] or rares)
             wares[-1] = (rare, module_price(3, stage, self.price_factor))  # X10: one rare
         y = PEDESTAL_TOP - 8
         for x, (key, price) in zip(SPELL_PEDESTALS, wares, strict=False):
@@ -2323,6 +2397,10 @@ class Run:
             offers.pop(index)
             self.events.append("pickup")
         return ok, msg
+
+    def set_menu_note(self, ok: bool, message: str) -> None:
+        """Feedback for a purchase or a build, shown in the open menu for a while."""
+        self.menu_note, self.menu_note_ok, self.menu_note_time = message, ok, 3.0
 
     def craft_selected_recipe(self, block_key: str) -> tuple[bool, str]:
         """Craft a module from a discovered blueprint at the fabricator (Card E12)."""
@@ -3147,16 +3225,17 @@ class Run:
                 return True
             if not offers:
                 return False
-            if key in (pygame.K_UP, pygame.K_w):
+            # the offers stand side by side: left/right work as well as up/down
+            if key in (pygame.K_UP, pygame.K_w, pygame.K_LEFT, pygame.K_a):
                 self.menu_index = (self.menu_index - 1) % len(offers)
                 self.selected_offer_index = self.menu_index
                 return True
-            if key in (pygame.K_DOWN, pygame.K_s):
+            if key in (pygame.K_DOWN, pygame.K_s, pygame.K_RIGHT, pygame.K_d):
                 self.menu_index = (self.menu_index + 1) % len(offers)
                 self.selected_offer_index = self.menu_index
                 return True
             if key in (pygame.K_RETURN, pygame.K_e):
-                self.buy_trader_offer(t_key, self.menu_index)
+                self.set_menu_note(*self.buy_trader_offer(t_key, self.menu_index))
                 if (
                     self.menu_index >= len(self.trader_offers.get(t_key, []))
                     and self.menu_index > 0
@@ -3165,7 +3244,9 @@ class Run:
                     self.selected_offer_index = self.menu_index
                 return True
             if key == pygame.K_t:
-                self.buy_trader_offer(t_key, self.menu_index, use_samples=True)
+                self.set_menu_note(
+                    *self.buy_trader_offer(t_key, self.menu_index, use_samples=True)
+                )
                 if (
                     self.menu_index >= len(self.trader_offers.get(t_key, []))
                     and self.menu_index > 0
@@ -3214,7 +3295,7 @@ class Run:
                 return True
             if key in (pygame.K_RETURN, pygame.K_e):
                 if 0 <= self.menu_index < len(blueprints):
-                    self.craft_selected_recipe(blueprints[self.menu_index])
+                    self.set_menu_note(*self.craft_selected_recipe(blueprints[self.menu_index]))
                 return True
             return False
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import colorsys
+import zlib
 from dataclasses import dataclass
 
 SAMPLE_SLOTS: int = 12
@@ -158,6 +160,62 @@ SAMPLES: dict[str, Sample] = {
         "Pulsierendes Herzstück eines besiegten Wächters.",
     ),
 }
+
+
+# Multiverse universes (Phase J): their samples were never registered, so they
+# could not be picked up (playtest 2026-12).
+_MULTIVERSE_SAMPLES: tuple[tuple[str, str, str, int, str], ...] = (
+    ("probe_apfel", "Kandierter Apfel", "freizeitpark", 2, "Probe aus dem Universum „Freizeitpark Endzeit“."),
+    ("probe_applaus", "Konservierter Applaus", "talent_kosmos", 1, "Probe aus dem Universum „Show-Me-What-You-Got Kosmos“."),
+    ("probe_bartstoppel", "Bartstoppel", "klonenberg_welt", 1, "Probe aus dem Universum „Klonenberg (Alles ist der gleiche Typ)“."),
+    ("probe_blei", "Bleikugel", "kater_bunker", 2, "Probe aus dem Universum „Der Kater-nach-Weltuntergang-Bunker“."),
+    ("probe_blutklumpen", "Blutklumpen", "allgemein", 2, "Seltene Probe eines Wächters."),
+    ("probe_chrono", "Chrono-Sand", "uhrwerkwueste", 2, "Probe aus dem Universum „Die Uhrwerkwüste“."),
+    ("probe_cocktail", "Ewiger Cocktail", "unsterblichkeits_resort", 1, "Probe aus dem Universum „Das Unsterblichkeits-Resort (Keine Konsequenzen)“."),
+    ("probe_erdbeernektar", "Erdbeernektar", "pastell_hoelle", 2, "Probe aus dem Universum „Pastell-Hölle (Niedlichkeitsoverdose)“."),
+    ("probe_espresso", "Espressobohne", "krawatten_planet", 2, "Probe aus dem Universum „Planet der Gestressten Krawatten“."),
+    ("probe_glitzer", "Glitzerstaub", "pastell_hoelle", 1, "Probe aus dem Universum „Pastell-Hölle (Niedlichkeitsoverdose)“."),
+    ("probe_heilquelle", "Heilquellwasser", "klo_paradies", 2, "Probe aus dem Universum „Das Verbotene Klo-Paradies“."),
+    ("probe_karton", "Kartonfetzen", "schroedinger_kammer", 1, "Probe aus dem Universum „Schrödingers Ungeöffnete Schachtel“."),
+    ("probe_kirmes_chip", "Kirmes-Chip", "freizeitpark", 1, "Probe aus dem Universum „Freizeitpark Endzeit“."),
+    ("probe_klon_dna", "Klon-DNA", "klonenberg_welt", 2, "Probe aus dem Universum „Klonenberg (Alles ist der gleiche Typ)“."),
+    ("probe_kondensator", "Kondensator", "spule", 2, "Probe aus dem Universum „Die Summende Spule“."),
+    ("probe_konterbrause", "Konterbrause", "kater_bunker", 1, "Probe aus dem Universum „Der Kater-nach-Weltuntergang-Bunker“."),
+    ("probe_krawatte", "Krawattenknoten", "krawatten_planet", 1, "Probe aus dem Universum „Planet der Gestressten Krawatten“."),
+    ("probe_lebergewebe", "Lebergewebe", "anatomie_park", 2, "Probe aus dem Universum „Anatomie-Park im Riesen“."),
+    ("probe_lochkarte", "Lochkarte", "kollektiv_buerokratie", 1, "Probe aus dem Universum „Kollektiv-Schwarmbürokratie“."),
+    ("probe_magensaeure", "Magensäure", "anatomie_park", 1, "Probe aus dem Universum „Anatomie-Park im Riesen“."),
+    ("probe_magnetit", "Magnetit", "schrott", 2, "Probe aus dem Universum „Der Große Schrott“."),
+    ("probe_marmor", "Marmorsplitter", "unsterblichkeits_resort", 2, "Probe aus dem Universum „Das Unsterblichkeits-Resort (Keine Konsequenzen)“."),
+    ("probe_marzipan", "Marzipanbrocken", "kuchen", 2, "Probe aus dem Universum „Die Kuchenkruste“."),
+    ("probe_nelke", "Gewürznelke", "suppenmeer", 2, "Probe aus dem Universum „Das Endlose Suppenmeer“."),
+    ("probe_nudel_a", "Buchstabennudel A", "suppenmeer", 1, "Probe aus dem Universum „Das Endlose Suppenmeer“."),
+    ("probe_pixel", "Lose Pixel", "matroschka_simulation", 2, "Probe aus dem Universum „Matroschka-Simulation (Ebene 4)“."),
+    ("probe_porzellan", "Porzellanscherbe", "klo_paradies", 1, "Probe aus dem Universum „Das Verbotene Klo-Paradies“."),
+    ("probe_quanten", "Quantenschaum", "schroedinger_kammer", 2, "Probe aus dem Universum „Schrödingers Ungeöffnete Schachtel“."),
+    ("probe_rost", "Rostflocke", "schrott", 1, "Probe aus dem Universum „Der Große Schrott“."),
+    ("probe_spotlight", "Spotlight-Splitter", "talent_kosmos", 2, "Probe aus dem Universum „Show-Me-What-You-Got Kosmos“."),
+    ("probe_spule", "Kupferspule", "spule", 1, "Probe aus dem Universum „Die Summende Spule“."),
+    ("probe_tacker", "Tackerklammer", "antrags_labyrinth", 2, "Probe aus dem Universum „Die Unbeantworteten Anträge“."),
+    ("probe_unruh", "Unruh", "uhrwerkwueste", 1, "Probe aus dem Universum „Die Uhrwerkwüste“."),
+    ("probe_voxel", "Voxelwürfel", "matroschka_simulation", 1, "Probe aus dem Universum „Matroschka-Simulation (Ebene 4)“."),
+    ("probe_wabe", "Wabenzelle", "kollektiv_buerokratie", 2, "Probe aus dem Universum „Kollektiv-Schwarmbürokratie“."),
+    ("probe_zucker", "Zuckerkruste", "kuchen", 1, "Probe aus dem Universum „Die Kuchenkruste“."),
+)
+
+
+def _color_for(key: str) -> tuple[int, int, int]:
+    hue = (zlib.crc32(key.encode()) % 360) / 360.0
+    r, g, b = colorsys.hsv_to_rgb(hue, 0.55, 0.95)
+    return (int(r * 255), int(g * 255), int(b * 255))
+
+
+for _key, _name, _universe, _tier, _desc in _MULTIVERSE_SAMPLES:
+    if _key == "probe_blutklumpen":
+        SAMPLES[_key] = Sample(_key, _name, _universe, 2, (168, 32, 40), _desc)
+    else:
+        SAMPLES.setdefault(_key, Sample(_key, _name, _universe, _tier, _color_for(_key), _desc))
+
 
 SAMPLE_ALIASES: dict[str, str] = {
     "gallenstein": "probe_gallenstein",

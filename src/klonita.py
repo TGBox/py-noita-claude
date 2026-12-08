@@ -327,6 +327,9 @@ class Klonita:
         for item in run.pickups:
             if getattr(item, "kind", "") == "portal" or getattr(item, "portal", False):
                 continue
+            # things the player already held and put down were a choice (playtest 2026-12)
+            if getattr(item, "rejected", False) or getattr(item, "price", 0):
+                continue
             if py - item.y > CARRY_MIN_RISE and abs(item.x - px) < CARRY_REACH_X:
                 item.x, item.y = px, py
                 self.cooldowns["carry"] = COOLDOWNS["carry"]

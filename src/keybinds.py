@@ -42,6 +42,11 @@ PAD_NAMES_DE = {
 Binding = int | str  # key code or mouse button token
 
 
+def pad_token(button: str) -> str:
+    """``ui.text`` draws ``⟦a⟧`` as the Xbox icon of button ``a`` (playtest 2026-12)."""
+    return f"⟦{button}⟧"
+
+
 @dataclass(frozen=True)
 class Action:
     key: str
@@ -128,6 +133,11 @@ class Bindings:
     def describe_pad(self, action: str) -> str:
         button = self.pad.get(action)
         return PAD_NAMES_DE.get(button, "-") if button else "-"
+
+    def pad_token(self, action: str) -> str:
+        """The gamepad button of an action as an icon token for ``ui.text`` (``"⟦x⟧"``)."""
+        button = self.pad.get(action)
+        return pad_token(button) if button else "-"
 
     # ------------------------------------------------------------- changes
 

@@ -288,7 +288,7 @@ class World:
                     self.set_cell(x, y, debris if rnd() < chance else AIR)
                     if KIND[old_mat] in (SOLID, POWDER) and old_mat != BEDROCK:
                         self._destroyed_cells += 1
-                        if old_mat == mat.MAT_ID["gold_vein"]:
+                        if old_mat == mat.GOLD_VEIN:
                             self._destroyed_gold_vein_cells += 1
                     destroyed += 1
             elif final and current == AIR and dist2 > outer and rnd() < 0.12:
@@ -333,7 +333,7 @@ class World:
             self.set_cell(x, y, AIR)
             if KIND[old_mat] in (SOLID, POWDER) and old_mat != BEDROCK:
                 self._destroyed_cells += 1
-                if old_mat == mat.MAT_ID["gold_vein"]:
+                if old_mat == mat.GOLD_VEIN:
                     self._destroyed_gold_vein_cells += 1
             dug += 1
         return dug

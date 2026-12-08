@@ -339,7 +339,7 @@ class EvilSelfBossScript(BossScript):
         at_home = not getattr(self.boss, "in_headquarters", False)
         if self.boss_key == "boese_kaiserin" and new_phase == 1 and at_home:
             run.menu_mode = "empress_bargain"  # "die Hälfte des Multiversums" (V17)
-            run.menu_index = 0
+            run.menu_index = 1  # "Nein danke" first: one hasty [Enter] must not end the run
 
     def on_death(self, run: Run) -> None:
         from src.bosses.evil_selves import ECHO_GOLD, signature_wand_spec

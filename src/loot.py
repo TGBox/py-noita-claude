@@ -43,6 +43,16 @@ RARE_DEPTH_BONUS = 0.6  # tier-3 blocks gain this much weight per level beyond t
 WAND_GROWTH = 0.6  # a found wand's stat budget grows by this share per level
 
 
+# Blocks loot and shops must not offer: the player's black list and what the player has
+# thrown away this run (playtest 2026-12). Set by the run (see Run.sync_excluded_blocks).
+EXCLUDED_BLOCKS: frozenset[str] = frozenset()
+
+
+def set_excluded_blocks(keys: Collection[str]) -> None:
+    global EXCLUDED_BLOCKS
+    EXCLUDED_BLOCKS = frozenset(keys)
+
+
 def random_block(
     rng: random.Random,
     category: Category | None = None,
@@ -51,9 +61,12 @@ def random_block(
 ) -> str:
     """Pick a block key, weighted by category; ``favoured`` blocks come up more often.
 
-    Rare (tier 3) blocks get likelier the deeper the ``level``.
+    Rare (tier 3) blocks get likelier the deeper the ``level``. Excluded blocks
+    (``EXCLUDED_BLOCKS``) only come up if nothing else of the category is left.
     """
     pool = [b for b in BLOCKS if (category is None or b.category is category) and not b.retired]
+    allowed = [b for b in pool if b.key not in EXCLUDED_BLOCKS]
+    pool = allowed or pool
     rare_factor = 1 + RARE_DEPTH_BONUS * (max(1, level) - 1)
     weights = [
         CATEGORY_WEIGHTS[b.category]
@@ -132,6 +145,7 @@ class Pickup:
     item_key: str = ""  # sub-key for sample/block/perk/stamp (Contract V11, Card A05)
     amount: int = 0  # quantity or gold/HP value (Contract V11, Card A05)
     seen: bool = False  # the player has had it in sight (hidden items are not drawn)
+    rejected: bool = False  # the player had it and put it down: Klonita leaves it alone
     price: int = 0  # >0: shop item that must be bought
     floating: bool = False  # shop items and perks hover in place
     vy: float = 0.0

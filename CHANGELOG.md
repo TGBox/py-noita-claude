@@ -2,7 +2,66 @@
 
 ## SemVer v2.0.0
 
-- 2026-11-25 (2fc9760): feat: Erweiterung (Phasen Iâ€“M) und Phase 3 Multiversums-Satire (Phasen Nâ€“U) abgeschlossen
+- 2026-12-08 (967aa7b): fix(playtest): Proben, Zauberfilter, Controller-Menues, Gold-Exploit
+- 2026-12-07 (8dd8ec1): fix(werkstatt): Keine Universumsregel in der Werkstatt, sauberere Hinweise
+- 2026-12-07 (58bd751): fix(tod): Nach dem Tod laeuft das Spiel nicht mehr weiter
+- 2026-12-05 (4b23e01): fix(playtest): Attrappe, Atombombenkrater, Klonita, Haendler und Tooltip
+- 2026-12-05 (fda17e1): feat(werkstatt): Werkstatt wie der Heilige Berg aus Noita
+- 2026-12-05 (cbe68b3): feat(gelaende): Seitwaerts-Hoehlen im Noita-Stil fuer das Multiversum
+- 2026-12-05 (cdd72bf): fix(beute): Beute-Stufe folgt im Multiversum dem Universum, Staebe wachsen kraeftig
+- 2026-12-05 (3ba1c0e): feat(zauber): Generierte Familien-Zauber entfernen
+- 2026-12-05 (4ccefe7): fix(playtest): Echo im Freien, Kaiserin nicht in der Saeule, Klonita leiser und schwaecher
+- 2026-12-05 (961fe82): chore(kartenlauf): Karte X12 übernehmen
+- 2026-12-05 (e05ee6a): feat(karte-x12): Phi kopiert alle Geschosse, Sigma alle stehenden
+- 2026-12-05 (11e405c): chore(kartenlauf): Karte X11 übernehmen
+- 2026-12-05 (c5e18ad): feat(karte-x11): Protokolle Phi und Sigma, Protokolle haeufiger
+- 2026-12-05 (079206b): chore(kartenlauf): Karte X10 übernehmen
+- 2026-12-05 (4b95e6c): feat(karte-x10): Haendler bieten ab Stufe 2 ein seltenes Modul an
+- 2026-12-05 (5a6103e): chore(kartenlauf): Karte X09 übernehmen
+- 2026-12-05 (d12d252): feat(karte-x09): Laden, Schatzkammer und Beute geben die Tiefe weiter
+- 2026-12-05 (ba5bb4b): chore(kartenlauf): Karte X08 übernehmen
+- 2026-12-05 (4ddd253): feat(karte-x08): Seltene Module tiefer haeufiger
+- 2026-12-05 (a645df2): chore(kartenlauf): Karte X07 übernehmen
+- 2026-12-05 (b8985a9): feat(karte-x07): Omega beendet die Runde nicht
+- 2026-12-05 (4acfbc3): chore(kartenlauf): Karte X06 übernehmen
+- 2026-12-05 (5d877be): feat(karte-x06): Alpha und Gamma kopieren auch Aufsaetze, leere Protokolle ziehen weiter
+- 2026-12-05 (92a37b7): chore(kartenlauf): Karte X05 übernehmen
+- 2026-12-05 (1bf08bc): feat(karte-x05): Bildschirmblitz und starkes Wackeln
+- 2026-12-01 (7730639): chore(kartenlauf): Karte X04 übernehmen
+- 2026-12-01 (3f38cb9): feat(karte-x04): Giga-Atombombe
+- 2026-12-01 (b4c8fa9): chore(kartenlauf): Karte X03 übernehmen
+- 2026-12-01 (9a50572): feat(karte-x03): Atombombe wie in Noita
+- 2026-12-01 (4a404cb): chore(kartenlauf): Karte X02 übernehmen
+- 2026-12-01 (1a9e783): feat(karte-x02): Grosse Explosionen breiten sich ueber mehrere Bilder aus
+- 2026-12-01 (e23bc06): chore(kartenlauf): Karte X01 übernehmen
+- 2026-12-01 (1f41bdd): feat(karte-x01): World.explode kann einen Ring sprengen
+- 2026-12-01 (a805368): chore(kartenlauf): Karte W12 übernehmen
+- 2026-12-01 (af5c8f3): feat(karte-w12): Kodex und Hover zeigen die Kategorien nach Bibel
+- 2026-12-01 (0d01e38): chore(kartenlauf): Karte W08 übernehmen
+- 2026-12-01 (1341ff2): feat(karte-w08): Handgemachte Texte ohne Druese, Nerv, Sekret
+- 2026-12-01 (87b2e06): chore(kartenlauf): Karte W10 übernehmen
+- 2026-12-01 (00698be): feat(karte-w10): Alte Sekrete loeschen, kein retired mehr
+- 2026-12-01 (a32398b): chore(kartenlauf): Karte W11 übernehmen
+- 2026-12-01 (ecd1d30): feat(karte-w11): Gefundene Staebe koennen immer eine volle Runde wirken
+- 2026-12-01 (29d50ad): chore(plan): Karten W11 und W12 nachtragen
+- 2026-12-01 (a5823c1): chore(kartenlauf): Karte W09 übernehmen
+- 2026-12-01 (0be8f47): feat(karte-w09): Waffennamen nach Bibel 06
+- 2026-12-01 (db611b9): chore(kartenlauf): Karte W07 übernehmen
+- 2026-12-01 (5189c00): feat(karte-w07): Kategorien und Familien-Texte nach Bibel
+- 2026-12-01 (7f43198): chore(kartenlauf): Karte W06 übernehmen
+- 2026-12-01 (29281e2): feat(karte-w06): Alte Spielstaende mit geloeschten Modulen laden
+- 2026-12-01 (6164419): chore(kartenlauf): Karte W03 übernehmen
+- 2026-12-01 (1b30c16): feat(karte-w03): Alte Classic-Geschosse und -Spuren loeschen
+- 2026-12-01 (85ae0ac): chore(kartenlauf): Karte W05 übernehmen
+- 2026-12-01 (73f7876): feat(karte-w05): Gegner schiessen ohne Classic-Sekrete
+- 2026-12-01 (3563b92): chore(kartenlauf): Karte W04 übernehmen
+- 2026-12-01 (41c115a): feat(karte-w04): Startwaffen nach Bibel 06
+- 2026-12-01 (cf552d4): chore(kartenlauf): Karte W02 übernehmen
+- 2026-12-01 (632649e): feat(karte-w02): Familien nur noch aus Blut, Glut, Feuer und Knochen
+- 2026-12-01 (1fd3cf6): chore(kartenlauf): Karte W01 übernehmen
+- 2026-12-01 (0d0f320): feat(karte-w01): Haftmine ohne Sporen, Klebekugel wieder im Spiel
+- 2026-12-01 (f706e70): chore(plan): Phasen W und X vorbereiten (Classic-Rückbau, Noita-Zauber)
+- 2026-11-25 (b61f478): feat: Erweiterung (Phasen I–M) und Phase 3 Multiversums-Satire (Phasen N–U) abgeschlossen
 
 ## SemVer v1.12.0
 
@@ -86,7 +145,7 @@
 - 2026-11-08 (2e151a2): feat(karte-g13): Zuender und Fuellungen nach Bibel 06 benennen
 - 2026-11-08 (a2d6700): chore(kartenlauf): Karte G12 uebernehmen
 - 2026-11-08 (5768fac): feat(karte-g12): Aufsaetze nach Bibel 06 benennen
-- 2026-11-08 (50f82d0): chore(kartenlauf): Karte G11 Ã¼bernehmen
+- 2026-11-08 (50f82d0): chore(kartenlauf): Karte G11 übernehmen
 - 2026-11-08 (3060860): feat(karte-g11): Geschosse nach Bibel 06 benennen
 - 2026-11-08 (ece835f): fix(plan): Werkstatt-Menues verdrahten (G22 Tastatur, G23 Spielschleife und Grafiken)
 - 2026-11-08 (9c4a8a7): fix(playtest): Treffer-Blitz, Brandabschnitte, Gummiwelt, Aufsammeln, Portal-Karten
@@ -98,31 +157,31 @@
 - 2026-11-08 (0315bac): fix(spiel): Wege in den Universen garantieren und Kreaturen sichtbar machen (G17)
 - 2026-11-08 (d11c07e): fix(run): Universen mit eigenem Materialsatz, Einheimischen und HUD betreten (G16)
 - 2026-11-08 (828ad0c): fix(run): Ankerpunkt fuehrt im Multiversum-Lauf zurueck in die Werkstatt
-- 2026-11-07 (f674af8): chore(kartenlauf): Karte B34 Ã¼bernehmen
+- 2026-11-07 (f674af8): chore(kartenlauf): Karte B34 übernehmen
 - 2026-11-07 (d215832): feat(karte-b34): Kreaturen- Agenten- und Boss-Rig-Rendering
-- 2026-11-07 (70fc5f1): chore(kartenlauf): Karte B32 Ã¼bernehmen
+- 2026-11-07 (70fc5f1): chore(kartenlauf): Karte B32 übernehmen
 - 2026-11-07 (1e76dbf): feat(karte-b32): Spielerin- und Klonita-Sprite-Rendering
-- 2026-11-07 (685673b): chore(kartenlauf): Karte G15 Ã¼bernehmen
+- 2026-11-07 (685673b): chore(kartenlauf): Karte G15 übernehmen
 - 2026-11-07 (b211fca): feat(karte-g15): Spielschleife in main.py verdrahten
 - 2026-11-07 (78da316): chore(kartenlauf): Fix E11 universe name
 - 2026-11-07 (f8b80d2): fix(karte-e11): universe name_de fallback in menus.py
-- 2026-11-07 (7b43a20): chore(kartenlauf): Karte G14 Ã¼bernehmen
+- 2026-11-07 (7b43a20): chore(kartenlauf): Karte G14 übernehmen
 - 2026-11-07 (2f0daa5): feat(karte-g14): Neuer Lauf in Werkstatt und Stationen per E
-- 2026-11-07 (2bbe34a): chore(kartenlauf): Karte E11 Ã¼bernehmen
+- 2026-11-07 (2bbe34a): chore(kartenlauf): Karte E11 übernehmen
 - 2026-11-07 (65fdbfc): feat(karte-e11): Portal-Auswahl und Weiterreise ueber RunPlan
-- 2026-11-07 (106ae56): chore(kartenlauf): Karte E10 Ã¼bernehmen
+- 2026-11-07 (106ae56): chore(kartenlauf): Karte E10 übernehmen
 - 2026-11-07 (52010fc): feat(karte-e10): Werkstatt-Modus und Direkt-Stationen in Run
-- 2026-11-07 (f0c7898): chore(kartenlauf): Karte E06 Ã¼bernehmen
+- 2026-11-07 (f0c7898): chore(kartenlauf): Karte E06 übernehmen
 - 2026-11-07 (e935398): feat(karte-e06): Fabrikator und Rezepte
-- 2026-11-07 (66d1da2): chore(kartenlauf): Karte G04 Ã¼bernehmen
+- 2026-11-07 (66d1da2): chore(kartenlauf): Karte G04 übernehmen
 - 2026-11-07 (b990848): feat(karte-g04): Records-Erweiterung und Rang-Berechnung
-- 2026-11-07 (35f43d5): chore(kartenlauf): Karte E04 Ã¼bernehmen
+- 2026-11-07 (35f43d5): chore(kartenlauf): Karte E04 übernehmen
 - 2026-11-07 (608a2aa): feat(karte-e04): Haendler-Katalog und Angebote
-- 2026-11-07 (0adee3d): chore(kartenlauf): Karte F01 Ã¼bernehmen
+- 2026-11-07 (0adee3d): chore(kartenlauf): Karte F01 übernehmen
 - 2026-11-07 (998aa48): feat(karte-f01): Fahndungslevel Wanted und Agenten-Spawner
-- 2026-11-07 (92c8896): chore(kartenlauf): Karte E01 Ã¼bernehmen
+- 2026-11-07 (92c8896): chore(kartenlauf): Karte E01 übernehmen
 - 2026-11-07 (4a72f18): feat(karte-e01): Werkstatt-Generator und 12 Stationen
-- 2026-11-07 (f86bdce): chore(kartenlauf): Karte E02 Ã¼bernehmen
+- 2026-11-07 (f86bdce): chore(kartenlauf): Karte E02 übernehmen
 - 2026-11-07 (df7707c): feat(karte-e02): Gold- und Preisformeln nach Bibel 02
 - 2026-11-07 (3e6bb0c): fix(plan): Spielschleife fuer den ersten Playtest verdrahten (G14, G15)
 - 2026-11-07 (87e1248): chore(kartenlauf): Karte D06 uebernehmen
@@ -261,76 +320,76 @@
 - 2026-11-07 (d185f94): feat(karte-b04): Boese Ichs und HQ Sheets
 - 2026-11-07 (7eee5ae): chore(kartenlauf): Karte B03 uebernehmen
 - 2026-11-07 (23fd752): feat(karte-b03): Behoerden-Agenten-Sheets
-- 2026-11-07 (c7e513a): chore(kartenlauf): Karte B02 Ã¼bernehmen
+- 2026-11-07 (c7e513a): chore(kartenlauf): Karte B02 übernehmen
 - 2026-11-07 (9c70700): feat(karte-b02): Klonita-Sprite-Sheet
-- 2026-11-07 (6c37fd3): chore(kartenlauf): Karte B01 Ã¼bernehmen
+- 2026-11-07 (6c37fd3): chore(kartenlauf): Karte B01 übernehmen
 - 2026-11-07 (2c7ece2): feat(karte-b01): Spielerin-Sprite-Sheet
-- 2026-11-07 (7124c42): chore(kartenlauf): Karte A29 Ã¼bernehmen
+- 2026-11-07 (7124c42): chore(kartenlauf): Karte A29 übernehmen
 - 2026-11-07 (3434c84): feat(karte-a29): Organische Alt-Fuellungen ausmustern
-- 2026-11-07 (163fe33): chore(kartenlauf): Karte A26 Ã¼bernehmen
+- 2026-11-07 (163fe33): chore(kartenlauf): Karte A26 übernehmen
 - 2026-11-07 (4878c27): feat(karte-a26): Regionen-Erkennung und Stroemungsregel
-- 2026-11-07 (be9aeac): chore(kartenlauf): Karte A25 Ã¼bernehmen
+- 2026-11-07 (be9aeac): chore(kartenlauf): Karte A25 übernehmen
 - 2026-11-07 (a4278d0): feat(karte-a25): Generator-Dispatcher und Topologie-Helfer
-- 2026-11-07 (1375f1b): chore(kartenlauf): Karte A24 Ã¼bernehmen
+- 2026-11-07 (1375f1b): chore(kartenlauf): Karte A24 übernehmen
 - 2026-11-07 (ad0e8cb): feat(karte-a24): Level-Struktur und Run._mirror_level
-- 2026-11-07 (39c7b9d): chore(kartenlauf): Karte A23 Ã¼bernehmen
+- 2026-11-07 (39c7b9d): chore(kartenlauf): Karte A23 übernehmen
 - 2026-11-07 (7e8c325): feat(karte-a23): Modulare Waffenteile und Slot-Layout
-- 2026-11-07 (824344e): chore(kartenlauf): Karte A22 Ã¼bernehmen
+- 2026-11-07 (824344e): chore(kartenlauf): Karte A22 übernehmen
 - 2026-11-07 (b707677): feat(karte-a22): Sprite-Framework und JSON-Exporter
-- 2026-11-07 (def422a): chore(kartenlauf): Karte A16 Ã¼bernehmen
+- 2026-11-07 (def422a): chore(kartenlauf): Karte A16 übernehmen
 - 2026-11-07 (e27dc0e): feat(karte-a16): Bestechung und Blattlaus-Melken
-- 2026-11-07 (a1d3c63): chore(kartenlauf): Karte A15 Ã¼bernehmen
+- 2026-11-07 (a1d3c63): chore(kartenlauf): Karte A15 übernehmen
 - 2026-11-07 (95c5976): feat(karte-a15): Zustandsmaschine, Telegrafie, Fraktionskampf
-- 2026-11-07 (9b54078): chore(kartenlauf): Karte A14 Ã¼bernehmen
+- 2026-11-07 (9b54078): chore(kartenlauf): Karte A14 übernehmen
 - 2026-11-07 (21b85b2): feat(karte-a14): Creature-Haltungen und evaluate_stance
-- 2026-11-07 (1d77d2a): chore(kartenlauf): Karte A13 Ã¼bernehmen
+- 2026-11-07 (1d77d2a): chore(kartenlauf): Karte A13 übernehmen
 - 2026-11-07 (f21f36f): feat(karte-a13): Verhaltens-Faehigkeiten Teil 2
-- 2026-11-07 (1cce3ce): chore(kartenlauf): Karte A12 Ã¼bernehmen
+- 2026-11-07 (1cce3ce): chore(kartenlauf): Karte A12 übernehmen
 - 2026-11-07 (df3b8ee): feat(karte-a12): Verhaltens-Faehigkeiten Teil 1
-- 2026-11-07 (600e020): chore(kartenlauf): Karte A10 Ã¼bernehmen
+- 2026-11-07 (600e020): chore(kartenlauf): Karte A10 übernehmen
 - 2026-11-07 (8962e9c): feat(karte-a10): A*-Pfadsuche fuer walk, fly und swim
-- 2026-11-07 (0808249): chore(kartenlauf): Karte A07 Ã¼bernehmen
+- 2026-11-07 (0808249): chore(kartenlauf): Karte A07 übernehmen
 - 2026-11-07 (7e549d4): feat(karte-a07): Gameplay-Ereignisbus Run.emit
-- 2026-11-07 (46625d7): chore(kartenlauf): Karte A06 Ã¼bernehmen
+- 2026-11-07 (46625d7): chore(kartenlauf): Karte A06 übernehmen
 - 2026-11-07 (a1c40f0): feat(karte-a06): Neue Pickup-Arten in Run._pick_up
-- 2026-11-07 (68addd1): fix(plan): A10 Knotenregel prÃ¤zisiert, A12 mit echtem Kontext, 48k fÃ¼r qwen3-coder
-- 2026-11-07 (578fb41): chore(kartenlauf): Karte A21 Ã¼bernehmen
+- 2026-11-07 (68addd1): fix(plan): A10 Knotenregel präzisiert, A12 mit echtem Kontext, 48k für qwen3-coder
+- 2026-11-07 (578fb41): chore(kartenlauf): Karte A21 übernehmen
 - 2026-11-07 (18b00e6): feat(karte-a21): Farbpaletten & Shading-Helfer (tools/palette.py)
-- 2026-11-07 (c3d818e): chore(kartenlauf): Karte A19 Ã¼bernehmen
+- 2026-11-07 (c3d818e): chore(kartenlauf): Karte A19 übernehmen
 - 2026-11-07 (b622a4a): feat(karte-a19): Prozedurale Glieder: Chain, Legs & Tentacle (src/procbody...
-- 2026-11-07 (4167767): chore(kartenlauf): Karte A18 Ã¼bernehmen
+- 2026-11-07 (4167767): chore(kartenlauf): Karte A18 übernehmen
 - 2026-11-07 (8a22c70): feat(karte-a18): SheetCache, blit_frame & glow_points (src/sprite_render.py)
-- 2026-11-07 (23622d1): chore(kartenlauf): Karte A17 Ã¼bernehmen
+- 2026-11-07 (23622d1): chore(kartenlauf): Karte A17 übernehmen
 - 2026-11-07 (efa50f7): feat(karte-a17): Sprite-Metadaten & Animator (src/sprites.py)
-- 2026-11-07 (9198022): chore(kartenlauf): Karte A11 Ã¼bernehmen
+- 2026-11-07 (9198022): chore(kartenlauf): Karte A11 übernehmen
 - 2026-11-07 (ec517ba): feat(karte-a11): Fraktions-Matrix & Blutfehden (src/factions.py)
-- 2026-11-07 (db43758): chore(kartenlauf): Karte A05 Ã¼bernehmen
+- 2026-11-07 (db43758): chore(kartenlauf): Karte A05 übernehmen
 - 2026-11-07 (e204496): feat(karte-a05): Vereinheitlichtes Pickup-Schema in src/loot.py
-- 2026-11-07 (1c0beb0): test(a10): LÃ¼cke fÃ¼r den Flieger an das 4x4-Knotengitter anpassen
-- 2026-11-07 (0b1f5c8): chore(kartenlauf): PrÃ¼fung der Phasen E bis G aus phase-corrections Ã¼bernehmen
-- 2026-11-06 (8ec65be): chore(kartenlauf): Karte A09 Ã¼bernehmen
-- 2026-11-06 (6066eda): feat(karte-a09): Die 14 Trink-SchÃ¼be aus Bibel 06 in src/flask.py
-- 2026-11-06 (cfee44d): chore(kartenlauf): Karte A08 Ã¼bernehmen
+- 2026-11-07 (1c0beb0): test(a10): Lücke für den Flieger an das 4x4-Knotengitter anpassen
+- 2026-11-07 (0b1f5c8): chore(kartenlauf): Prüfung der Phasen E bis G aus phase-corrections übernehmen
+- 2026-11-06 (8ec65be): chore(kartenlauf): Karte A09 übernehmen
+- 2026-11-06 (6066eda): feat(karte-a09): Die 14 Trink-Schübe aus Bibel 06 in src/flask.py
+- 2026-11-06 (cfee44d): chore(kartenlauf): Karte A08 übernehmen
 - 2026-11-06 (1e8874e): feat(karte-a08): Neue Status-Timer auf Body & Bewegungseffekte in Player
-- 2026-11-06 (faf01db): chore(kartenlauf): Karte A04 Ã¼bernehmen
+- 2026-11-06 (faf01db): chore(kartenlauf): Karte A04 übernehmen
 - 2026-11-06 (363dd1c): feat(karte-a04): Proben-Katalog (src/samples.py) & Inventar-Proben-Slots
-- 2026-11-06 (749ce8a): fix(kartenlauf): robustes ZurÃ¼cksetzen, kein whole-Format fÃ¼r qwen3-coder
-- 2026-11-06 (f500913): chore(kartenlauf): Karte A03 Ã¼bernehmen
-- 2026-11-06 (c6d3716): feat(karte-a03): World.take_destroyed_cells() & gold_vein-ZÃ¤hlung in src/w...
+- 2026-11-06 (749ce8a): fix(kartenlauf): robustes Zurücksetzen, kein whole-Format für qwen3-coder
+- 2026-11-06 (f500913): chore(kartenlauf): Karte A03 übernehmen
+- 2026-11-06 (c6d3716): feat(karte-a03): World.take_destroyed_cells() & gold_vein-Zählung in src/w...
 - 2026-11-06 (2f07542): chore(kartenlauf): qwen3-coder:30b als Standardmodell
-- 2026-11-06 (0ebddd5): chore(kartenlauf): Karte A02 Ã¼bernehmen
+- 2026-11-06 (0ebddd5): chore(kartenlauf): Karte A02 übernehmen
 - 2026-11-06 (4f5ce35): feat(karte-a02): Block.rarity_tier (1..3) & MODULE_ALIASES in src/spells.py
-- 2026-11-06 (2fc1586): fix(kartenlauf): A02 prÃ¤zisiert, Skript aktualisiert
-- 2026-11-06 (ea78744): fix(kartenlauf): Dateinamen im Auftrag verbergen, damit Aider keine Dateien nachlÃ¤dt
-- 2026-11-06 (486167d): fix(plan): Stufen-Regel fÃ¼r A02 korrigiert, Einstellungen fÃ¼r qwen3-coder
+- 2026-11-06 (2fc1586): fix(kartenlauf): A02 präzisiert, Skript aktualisiert
+- 2026-11-06 (ea78744): fix(kartenlauf): Dateinamen im Auftrag verbergen, damit Aider keine Dateien nachlädt
+- 2026-11-06 (486167d): fix(plan): Stufen-Regel für A02 korrigiert, Einstellungen für qwen3-coder
 - 2026-11-06 (91eb2f8): fix(kartenlauf): Platzhalter-Hinweise und automatisches Bearbeitungsformat
-- 2026-11-05 (e3141dc): fix(kartenlauf): schlanker Kontext und grÃ¶ÃŸeres Kontextfenster
+- 2026-11-05 (e3141dc): fix(kartenlauf): schlanker Kontext und größeres Kontextfenster
 - 2026-11-05 (d2b1993): fix: fix errors
-- 2026-11-05 (d4c3c6d): fix(kartenlauf): Conventional Commits, Vorab-PrÃ¼fung und nicht-interaktive Hooks
+- 2026-11-05 (d4c3c6d): fix(kartenlauf): Conventional Commits, Vorab-Prüfung und nicht-interaktive Hooks
 
 ## SemVer v1.7.9
 
-- 2026-11-05 (cba645d): feat(karte-a01): Proben- und Regions-SchlÃ¼ssel angleichen
+- 2026-11-05 (cba645d): feat(karte-a01): Proben- und Regions-Schlüssel angleichen
 - 2026-11-05 (d627406): fix: fix card run
 - 2026-11-05 (5383147): feat: add new infos and run script for the first test card run with ollama
 - 2026-11-05 (8c0ea91): fix: fix phase plan to align with the bible

@@ -73,13 +73,15 @@ def test_e03_gold_drops_for_veins_and_bosses() -> None:
     from src.materials import MAT_ID
     from src.run import Run
 
+    # playtest 2026-12: "gold_vein" is only a stand-in for rock; blowing up rock (or the
+    # sanctum floor) must not pay gold any more
     run = Run(seed=3)
     run.pickups.clear()
     px, py = int(run.player.x), int(run.player.y)
     run.world.fill_rect(px + 10, py - 4, px + 16, py + 4, MAT_ID["gold_vein"])
     run.world.explode(px + 13, py, 6)
     run.update(0.016, None)
-    assert any(p.kind == "gold" for p in run.pickups)
+    assert not any(p.kind == "gold" for p in run.pickups)
 
     run = Run(seed=3, universe_key="sporenklub", boss_slot=True)
     run.pickups.clear()

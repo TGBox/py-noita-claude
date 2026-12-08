@@ -12,6 +12,7 @@ import pygame
 from src import materials as mat
 from src import options as settings_store
 from src import records, ui
+from src import spell_filter as spell_filter_store
 from src.audio import Audio
 from src.depths import DEPTHS
 from src.editor import WandEditor
@@ -22,7 +23,14 @@ from src.hover import HoverInfo, describe
 from src.hud import Hud, HudState
 from src.inventory import SORT_MODES
 from src.keybinds import ACTION_BY_KEY, binding_name_de
-from src.menus import PAUSE_ITEMS, Menus, controls_rows, help_lines, title_items
+from src.menus import (
+    PAUSE_ITEMS,
+    Menus,
+    controls_rows,
+    help_lines,
+    spell_filter_rows,
+    title_items,
+)
 from src.perks import PERK_BY_KEY
 from src.projectiles import Blast
 from src.rendering import (
@@ -55,6 +63,7 @@ from src.settings import (
     VIEW_HEIGHT,
     VIEW_WIDTH,
 )
+from src.spell_filter import STATE_DE
 from src.spells import BLOCKS, CATALOG
 from src.viewport import Viewport
 
@@ -72,7 +81,9 @@ PLAYER_LIGHT_RADIUS = 150.0
 CREATURE_GLOW = (22.0, 0.22)  # (radius, intensity): creatures are faintly visible in the dark
 PAD_AIM_DISTANCE = 90.0  # px between the player and the gamepad crosshair
 PAD_CURSOR_SPEED = 900.0  # window px/s of the inventory cursor on the left stick
-PAD_REPEAT = 0.22  # seconds between menu steps while a stick is held
+# Holding a direction in a menu: one step, a short pause, then fast steps (playtest).
+MENU_REPEAT_DELAY = 0.35  # seconds before a held direction starts repeating
+MENU_REPEAT_RATE = 0.045  # seconds between repeated steps
 STATUS_INTERVAL = 10.0  # seconds between position/health lines in the run log
 # Sandbox: keys 1-9 and 0 select what the right mouse button paints (material keys).
 PAINT_MATERIALS = (
@@ -101,13 +112,31 @@ SANDBOX_LINES = (
     "Rucksack: Zauberbuch mit allen bekannten Zaubern",
     "ESC: Menü (Zum Titel beendet die Sandbox)",
 )
-MENU_STATES = ("title", "paused", "options", "codex", "controls")
+MENU_STATES = ("title", "paused", "options", "codex", "controls", "spell_filter")
 # Gamepad buttons in menus act like these keys.
 PAD_MENU_KEYS = {
     "hoch": pygame.K_UP, "runter": pygame.K_DOWN, "links": pygame.K_LEFT,
     "rechts": pygame.K_RIGHT, "a": pygame.K_RETURN, "b": pygame.K_ESCAPE,
     "start": pygame.K_ESCAPE,
 }  # fmt: skip
+# ... and in the menus of a run (traders, fabricator, portal, archive, the Empress):
+# X pays with samples ([T]), Y rerolls ([R]), the shoulder buttons switch tabs.
+PAD_RUN_MENU_KEYS = {
+    **PAD_MENU_KEYS, "x": pygame.K_t, "y": pygame.K_r, "lb": pygame.K_LEFT,
+    "rb": pygame.K_RIGHT, "back": pygame.K_ESCAPE,
+}  # fmt: skip
+# Keys whose holding repeats in menus, and the direction they stand for.
+MENU_REPEAT_KEYS = {
+    pygame.K_UP: pygame.K_UP, pygame.K_w: pygame.K_UP, pygame.K_DOWN: pygame.K_DOWN,
+    pygame.K_s: pygame.K_DOWN, pygame.K_LEFT: pygame.K_LEFT, pygame.K_a: pygame.K_LEFT,
+    pygame.K_RIGHT: pygame.K_RIGHT, pygame.K_d: pygame.K_RIGHT,
+}  # fmt: skip
+PAD_DIRECTIONS = {
+    "hoch": pygame.K_UP, "runter": pygame.K_DOWN, "links": pygame.K_LEFT,
+    "rechts": pygame.K_RIGHT,
+}  # fmt: skip
+OPTIONS_BACK = ("back", "Zurück")
+PAUSE_KEYS = [key for key, _label in PAUSE_ITEMS]
 
 
 class Game:
@@ -152,6 +181,8 @@ class Game:
         self.clock_time = 0.0
         self.seed = random.randrange(2**31)
         self.run = Run(self.seed)
+        self.run.spell_filter = spell_filter_store.load()
+        self.run.sync_excluded_blocks()
         self.run.on_generate = self._draw_loading
         self.renderer = WorldRenderer(self.run.world, VIEW_WIDTH, VIEW_HEIGHT)
         self.sprite_right, self.sprite_left = build_player_sprites()
@@ -171,7 +202,9 @@ class Game:
         self.queued: set[str] = set()  # press actions waiting for the next update
         self.pad_mode = False  # the gamepad was used last: aim with the right stick
         self.pad_aim = (1.0, 0.0)
-        self.pad_repeat = 0.0
+        self.repeat_key: int | None = None  # the direction held in a menu
+        self.repeat_timer = 0.0
+        self.spell_filter_note = ""
         self.pad_click = False  # A held as a mouse button in the inventory
         self.hover: HoverInfo | None = None
         self.shown_depth = -1
@@ -211,8 +244,11 @@ class Game:
 
     def _go(self, state: str) -> None:
         """Switch to another screen (menus start at their first entry)."""
-        if state in ("options", "controls") and self.state not in ("options", "controls"):
+        if state in ("options", "controls", "spell_filter") and self.state not in (
+            "options", "controls", "spell_filter"
+        ):
             self.menu_return = self.state
+        self.spell_filter_note = ""
         self.state = state
         self.menu_index = 0
         self.menu_rects = []
@@ -266,9 +302,11 @@ class Game:
         if self.state == "paused":
             return list(PAUSE_ITEMS)
         if self.state == "options":
-            return list(settings_store.Options.ENTRIES)
+            return [*settings_store.Options.ENTRIES, OPTIONS_BACK]
         if self.state == "controls":
             return controls_rows()
+        if self.state == "spell_filter":
+            return [*spell_filter_rows(self.records, self.run.spell_filter), OPTIONS_BACK]
         return []
 
     def _saved_depth(self) -> int | None:
@@ -311,7 +349,7 @@ class Game:
         for index, rect in enumerate(self.menu_rects):
             if rect.width and rect.collidepoint(pos):
                 self.menu_index = index
-                if self.state == "options":
+                if self.state in ("options", "spell_filter"):
                     self._change_option(1)
                 else:
                     self._activate()
@@ -329,7 +367,7 @@ class Game:
             self._menu_step(-1)
         elif key in (pygame.K_DOWN, pygame.K_s):
             self._menu_step(1)
-        elif self.state == "options" and key in (
+        elif self.state in ("options", "spell_filter") and key in (
             pygame.K_LEFT,
             pygame.K_a,
             pygame.K_RIGHT,
@@ -337,7 +375,7 @@ class Game:
         ):
             self._change_option(-1 if key in (pygame.K_LEFT, pygame.K_a) else 1)
         elif key in (pygame.K_RETURN, pygame.K_SPACE):
-            if self.state == "options":
+            if self.state in ("options", "spell_filter"):
                 self._change_option(1)
             else:
                 self._activate()
@@ -352,17 +390,25 @@ class Game:
             self._menu_back()
 
     def _menu_back(self) -> None:
+        leaving = self.state
         if self.state == "title":
             self.running = False
         elif self.state == "paused":
             self.state = "playing"
-        elif self.state in ("options", "controls"):
+        elif self.state in ("options", "controls", "spell_filter"):
             if self.state == "options":
                 settings_store.save(self.options)
+            elif self.state == "spell_filter":
+                spell_filter_store.save(self.run.spell_filter)
+                self.run.sync_excluded_blocks()
             back = self.menu_return
             self._go(back)
+            # back on the entry that led here
             if back == "paused":
-                self.menu_index = 2 if self.state == "paused" else 0
+                self.menu_index = PAUSE_KEYS.index(leaving) if leaving in PAUSE_KEYS else 0
+            elif back == "title":
+                keys = [k for k, _ in title_items(self._saved_depth(), self._saved_live())]
+                self.menu_index = keys.index(leaving) if leaving in keys else 0
         else:
             self._go("title")
 
@@ -409,9 +455,20 @@ class Game:
                 self.controls_note = ""
 
     def _change_option(self, step: int) -> None:
-        name = settings_store.Options.ENTRIES[self.menu_index][0]
-        self.options.change(name, step)
-        self._apply_options()
+        """Left/right or Enter on an entry of the options or the spell filter."""
+        items = self._menu_items()
+        if not items:
+            return
+        name = items[self.menu_index][0]
+        if name == OPTIONS_BACK[0]:
+            if step > 0:  # Enter / click on "Zurück" (left/right do nothing there)
+                self._menu_back()
+        elif self.state == "spell_filter":
+            state = self.run.spell_filter.cycle(name, step)
+            self.spell_filter_note = f"{CATALOG[name].name_de}: {STATE_DE[state]}"
+        else:
+            self.options.change(name, step)
+            self._apply_options()
 
     def _capture(self, event: pygame.event.Event) -> None:
         """The controls screen waits for the new key of the selected action."""
@@ -709,15 +766,15 @@ class Game:
                     continue  # never quit the game by accident from the pad
                 if button in PAD_MENU_KEYS:
                     self._on_menu_key(PAD_MENU_KEYS[button])
-            self.pad_repeat -= dt
-            if abs(pad.move[1]) > 0.5 and self.pad_repeat <= 0:
-                self.pad_repeat = PAD_REPEAT
-                self._on_menu_key(pygame.K_DOWN if pad.move[1] > 0 else pygame.K_UP)
-            elif abs(pad.move[1]) <= 0.5:
-                self.pad_repeat = 0.0
             return
         if self.editor.open:
             self._pad_inventory(pad, dt)
+            return
+        if self.run.menu_mode and self.run.menu_mode != "minigame":
+            # traders, fabricator, portal ...: the pad works like the keys (playtest)
+            for button in pad.pressed:
+                if button in PAD_RUN_MENU_KEYS:
+                    self._on_key(PAD_RUN_MENU_KEYS[button])
             return
         if "start" in pad.pressed:
             self._go("paused")
@@ -728,6 +785,61 @@ class Game:
         for button in pad.pressed:
             for action in self.bindings.pad_actions_for(button):
                 self._on_action(action)
+
+    def _in_menu(self) -> bool:
+        """A list is on screen that is stepped through with the arrow keys."""
+        if self.state != "playing":
+            return not self.capturing
+        mode = self.run.menu_mode
+        return bool(mode) and mode != "minigame" and not self.editor.open
+
+    def _menu_key(self, key: int) -> None:
+        if self.state != "playing":
+            self._on_menu_key(key)
+        else:
+            self._on_key(key)
+
+    def _menu_repeat(self, pad: PadState, dt: float) -> None:
+        """Holding a direction in a menu: after a short pause the selection runs on
+        quickly (playtest 2026-12). Keys and the D-pad step once when pressed (their own
+        events); the left stick steps on its first push here."""
+        if not self._in_menu():
+            self.repeat_key = None
+            return
+        held: int | None = None
+        stick = False
+        keys = pygame.key.get_pressed()
+        for key, direction in MENU_REPEAT_KEYS.items():
+            if keys[key]:
+                held = direction
+                break
+        if held is None:
+            for button, direction in PAD_DIRECTIONS.items():
+                if button in pad.buttons:
+                    held = direction
+                    break
+        if held is None and pad.move != (0.0, 0.0):
+            mx, my = pad.move
+            if max(abs(mx), abs(my)) > 0.5:
+                stick = True
+                if abs(my) >= abs(mx):
+                    held = pygame.K_DOWN if my > 0 else pygame.K_UP
+                else:
+                    held = pygame.K_RIGHT if mx > 0 else pygame.K_LEFT
+        if held != self.repeat_key:
+            self.repeat_key = held
+            self.repeat_timer = MENU_REPEAT_DELAY
+            if held is not None and stick:
+                self._menu_key(held)
+            return
+        if held is None:
+            return
+        self.repeat_timer -= dt
+        while self.repeat_timer <= 0 and self.repeat_key == held:
+            self.repeat_timer += MENU_REPEAT_RATE
+            self._menu_key(held)
+            if not self._in_menu():
+                break
 
     def _pad_inventory(self, pad: PadState, dt: float) -> None:
         """In the inventory the left stick moves the mouse cursor and A clicks."""
@@ -744,6 +856,10 @@ class Game:
         if "x" in pad.pressed:  # like a right click: between the wand in hand and the bag
             self.editor.handle_event(
                 pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=(mx, my)), self.run
+            )
+        if "rb" in pad.pressed:  # like a middle click: grey list on / off
+            self.editor.handle_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=2, pos=(mx, my)), self.run
             )
         if "y" in pad.pressed:
             self.editor.sort_mode = (self.editor.sort_mode + 1) % len(SORT_MODES)
@@ -783,7 +899,10 @@ class Game:
     def update(self, dt: float) -> None:
         self.clock_time += dt
         pad = self.gamepad.poll(dt)
+        ui.PAD_ACTIVE = pad.connected  # key hints become controller icons
+        ui.PAD_PICKUP = self.bindings.pad.get("pickup") or "x"
         self._handle_pad(pad, dt)
+        self._menu_repeat(pad, dt)
         self.editor.update(dt)
         in_menu_music = self.state in ("title", "codex") or (
             self.state in ("options", "controls") and self.menu_return == "title"
@@ -890,7 +1009,8 @@ class Game:
             )
             if st is not None:
                 btn = self._key_name("pickup")
-                self.notice = f"[{btn}] {st.name}"
+                pad_icon = self.gamepad.state.connected
+                self.notice = f"{btn} {st.name}" if pad_icon else f"[{btn}] {st.name}"
                 self.notice_time = 0.1
         if self.run.depth_index != depth_before or self.run.in_sanctum != sanctum_before:
             self.log.flush_frames(self._place)
@@ -984,6 +1104,14 @@ class Game:
         elif self.state == "controls":
             self.menu_rects = menus.draw_controls(
                 self.screen, self.bindings, self.menu_index, self.capturing, self.controls_note
+            )
+        elif self.state == "spell_filter":
+            self.menu_rects = menus.draw_spell_filter(
+                self.screen,
+                self._menu_items(),
+                self.menu_index,
+                self.run.spell_filter,
+                self.spell_filter_note,
             )
         else:
             if self.state == "playing":  # the pause menu covers the whole screen
@@ -1301,7 +1429,7 @@ class Game:
             prompt = "Hinter der Wand pulsiert etwas."
         outcome = "true_victory" if run.true_ending else run.outcome
         pad = self.gamepad.state.connected
-        outcome_keys = "A: Neuer Lauf | Start: Menü" if pad else "Enter: Neuer Lauf | ESC: Menü"
+        outcome_keys = "⟦a⟧: Neuer Lauf | ⟦start⟧: Menü" if pad else "Enter: Neuer Lauf | ESC: Menü"
         if run.outcome == "victory":
             outcome_keys = f"{self._key_name('new_game_plus')}: Noch tiefer | {outcome_keys}"
         target = self._cursor_in_world()
@@ -1350,7 +1478,7 @@ class Game:
     def _key_name(self, action: str) -> str:
         """What triggers ``action`` on the device in use (keyboard or gamepad)."""
         if self.gamepad.state.connected:
-            return self.bindings.describe_pad(action)
+            return self.bindings.pad_token(action)  # drawn as the button's icon
         return self.bindings.describe(action)
 
     def _run_summary(self) -> list[str]:

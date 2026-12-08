@@ -100,8 +100,9 @@ def test_a03_world_destroyed_cells_tracking() -> None:
     total = w.take_destroyed_cells()
     gold = w.take_destroyed_gold_vein_cells()
     assert total > 0
-    assert gold > 0
-    assert total >= gold
+    # playtest 2026-12: "gold_vein" is only a stand-in for rock in the material sets, so
+    # destroyed rock must not count as gold (drilling the floor paid 14000 gold)
+    assert gold == 0
     # Reset after take
     assert w.take_destroyed_cells() == 0
     assert w.take_destroyed_gold_vein_cells() == 0

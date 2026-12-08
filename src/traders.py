@@ -142,6 +142,10 @@ def generate_offers(
         target_cat = getattr(Category, trader.category)
         candidates = [k for k, b in BLOCKS.items() if b.category is target_cat and not b.retired]
 
+    # not what the player black-listed or threw away this run (playtest 2026-12)
+    from src.loot import EXCLUDED_BLOCKS
+
+    candidates = [k for k in candidates if k not in EXCLUDED_BLOCKS] or candidates
     # Pick 4 candidates (with replacement if len < 4, without if len >= 4)
     if len(candidates) >= 4:
         chosen_keys = rng.sample(candidates, 4)

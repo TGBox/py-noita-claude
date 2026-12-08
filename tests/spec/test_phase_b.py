@@ -341,7 +341,7 @@ def test_b27_sample_icons(tmp_path: Path) -> None:
     from tools.sprites_items import build_item_icon_sheets
 
     build_item_icon_sheets(tmp_path)
-    assert len(SAMPLES) == 17
+    assert len(SAMPLES) >= 17  # 17 classic ones plus those of the multiverse universes
     for k in SAMPLES:
         _assert_sheet_quality(tmp_path, "gegenstaende", k)
 

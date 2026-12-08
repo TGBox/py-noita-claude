@@ -506,9 +506,14 @@ def _draw_sample_icon(key: str) -> PixelCanvas:
         draw_shaded_ellipse(c, 6, 6, 3, 3, ramp)
         c.set_px(4, 4, (255, 255, 210, 255))
         c.set_px(8, 8, (255, 255, 210, 255))
-    else:  # probe_kern
+    elif key == "probe_kern":
         draw_shaded_ellipse(c, 6, 6, 4, 4, ramp)
         draw_shaded_ellipse(c, 6, 6, 2, 2, GOLD_RAMP)
+    else:  # the samples of the multiverse universes: a stoppered vial in their colour
+        draw_shaded_rect(c, 3, 3, 8, 10, GLASS_RAMP)
+        draw_shaded_rect(c, 4, 5, 7, 9, ramp)
+        draw_shaded_rect(c, 4, 1, 7, 2, WOOD_RAMP)
+        c.set_px(4, 5, ramp.highlight)
     apply_dark_outline(c)
     return c
 

@@ -1025,6 +1025,7 @@ KEYS: list[str] = []
 MATERIAL_COUNT = 0
 ACTIVE: MaterialSet | None = None
 GENERATION = 0  # bumped on every activation (caches compare against it)
+GOLD_VEIN = -1  # id of real gold veins in the active set (-1: none, see activate)
 _index: dict[str, int] = {}
 _aliases: dict[str, str] = {}
 _listeners: list[Callable[[], None]] = []
@@ -1102,7 +1103,7 @@ def validate(material_set: MaterialSet) -> None:
 
 def activate(material_set: MaterialSet) -> None:
     """Make ``material_set`` the active one: rewrite all tables and named ids."""
-    global ACTIVE, MATERIAL_COUNT, GENERATION
+    global ACTIVE, MATERIAL_COUNT, GENERATION, GOLD_VEIN
     validate(material_set)
     mats = material_set.resolved()
     _index.clear()
@@ -1141,6 +1142,10 @@ def activate(material_set: MaterialSet) -> None:
         ("zucker", "sand"),
     ):
         MAT_ID.setdefault(k, id_of(target))
+    # "gold_vein" only stands in for rock unless a real gold vein material exists; the
+    # stand-in turned every destroyed rock cell into gold (playtest 2026-12: 14000 gold
+    # from drilling the floor). Real gold veins only.
+    GOLD_VEIN = MAT_ID["gold_vein"] if "gold_vein" in LIBRARY else -1
     GENERATION += 1
     for listener in _listeners:
         listener()

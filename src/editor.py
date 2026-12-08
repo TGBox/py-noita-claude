@@ -12,6 +12,7 @@ import time
 
 import pygame
 
+from src import spell_filter as spell_filter_store
 from src import ui
 from src.editor_layout import Layout, hit_any, layout
 from src.hover import HoverInfo, block_lines, compare, wand_values
@@ -57,6 +58,24 @@ class WandEditor:
             full = "Der Beutel ist voll." if ref.kind == "wand" else "Die Augmentation in der Hand ist voll."
             self.notice, self.notice_time = full, NOTICE_TIME
 
+    def _toggle_grey(self, run, target) -> None:
+        """Middle click on a spell: put it on the grey list or take it off (all runs)."""
+        if target is None or target[0] != "slot":
+            return
+        key = run.inventory.get(target[1])
+        if key is None:
+            return
+        spell_filter = run.spell_filter
+        if spell_filter.state(key) == "grau":
+            spell_filter.set_state(key, "")
+            note = f"{CATALOG[key].name_de}: von der Grauliste genommen."
+        else:
+            spell_filter.set_state(key, "grau")
+            note = f"{CATALOG[key].name_de}: auf der Grauliste."
+        spell_filter_store.save(spell_filter)
+        run.sync_excluded_blocks()
+        self.notice, self.notice_time = note, NOTICE_TIME
+
     @property
     def pages(self) -> int:
         return max(1, -(-len(self.palette) // BAG_SIZE))
@@ -98,6 +117,9 @@ class WandEditor:
         if event.type not in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
             return
         current = self._layout(run)
+        if event.button == 2 and event.type == pygame.MOUSEBUTTONDOWN:
+            self._toggle_grey(run, self._target(current, event.pos))
+            return
         if event.button == 3 and event.type == pygame.MOUSEBUTTONDOWN:
             target = self._target(current, event.pos)
             if target is not None and target[0] == "slot" and run.inventory.get(target[1]):
@@ -116,6 +138,11 @@ class WandEditor:
                 self.right_click_deletes = not self.right_click_deletes
                 state = "an: Rechtsklick löscht" if self.right_click_deletes else "aus: Rechtsklick verschiebt"
                 self.notice, self.notice_time = f"Löschmodus {state}", NOTICE_TIME
+                self.dragging = None
+                return
+            if button in (("grey_trash", None), ("empty_wands", None)):
+                note = run.trash_grey_listed() if button[0] == "grey_trash" else run.empty_all_wands()
+                self.notice, self.notice_time = note, NOTICE_TIME
                 self.dragging = None
                 return
             if not self.palette_mode and button in (("sort", None), ("sort_mode", None)):
@@ -251,6 +278,10 @@ class WandEditor:
                 key = self.palette[index] if index < len(self.palette) else None
             if key is not None and self.dragging != ("slot", ref):
                 screen.blit(ui.block_icon(key, rect.width - 4), (rect.x + 2, rect.y + 2))
+                if run.spell_filter.state(key) == "grau":  # grey-listed: a grey corner
+                    corner = max(5, rect.width // 4)
+                    pygame.draw.polygon(screen, (175, 175, 182), [rect.topleft, (rect.x + corner, rect.y),
+                                        (rect.x, rect.y + corner)])  # fmt: skip
                 amount = inventory.count(ref) if not (self.palette_mode and ref.kind == "bag") else 1
                 if amount > 1:
                     ui.text(screen, str(amount), (rect.right - 2, rect.bottom), round(13 * s), ui.GOLD,
@@ -273,6 +304,14 @@ class WandEditor:
         pygame.draw.rect(screen, ui.ACCENT if dragging else SLOT_EDGE, drop, 2 if dragging else 1)
         ui.text(screen, "Hierhin ziehen zum Löschen", drop.center, round(15 * s), ui.TEXT if dragging else ui.DIM,
                 anchor="center")  # fmt: skip
+        for name, label in (("grey_trash", "Grauliste → Müll"), ("empty_wands", "Stäbe leeren")):
+            button = pygame.Rect(getattr(current, name))
+            over = hovered == (name, None)
+            locked = name == "empty_wands" and not editable
+            pygame.draw.rect(screen, ui.SELECT if over else SLOT_BACK, button)
+            pygame.draw.rect(screen, ui.SELECT_EDGE if over else SLOT_EDGE, button, 1)
+            color = ui.DIM if locked else (ui.GOLD if over else ui.TEXT)
+            ui.text(screen, label, button.center, round(14 * s), color, anchor="center")
         switch = pygame.Rect(current.delete_toggle)
         on = self.right_click_deletes
         pygame.draw.rect(screen, (96, 18, 24) if on else SLOT_BACK, switch)
@@ -284,7 +323,7 @@ class WandEditor:
         right = "Rechtsklick: löschen (Schalter an)" if on else "Rechtsklick / Doppelklick"
         hint = (
             f"Ziehen: verschieben | {right}: zwischen Hand-Augmentation und Beutel | "
-            "Klick auf Griff oder Phiole: in die Hand | Tab / ESC: schließen"
+            "Mittelklick: Grauliste | Tab / ESC: schließen"
         ) if not on else (
             "Ziehen: verschieben | Rechtsklick: LÖSCHEN | Doppelklick: zwischen Hand-Augmentation "
             "und Beutel | Tab / ESC: schließen"
@@ -368,7 +407,10 @@ class WandEditor:
             block = CATALOG[key]
             amount = run.inventory.count(value)
             title = f"{block.name_de} ×{amount}" if amount > 1 else block.name_de
-            return HoverInfo(title, block_lines(block), (232, 214, 180), "pickup", block=key)
+            grey = run.spell_filter.state(key) == "grau"
+            mark = "Auf der Grauliste (Mittelklick: entfernen)" if grey else "Mittelklick: auf die Grauliste"
+            lines = [*block_lines(block), mark]
+            return HoverInfo(title, lines, (232, 214, 180), "pickup", block=key)
         if kind == "wand":
             wand = run.inventory.wands[value]
             names = [CATALOG[k].name_de for k in wand.slots if k]
@@ -384,6 +426,26 @@ class WandEditor:
                 "AUS: Rechtsklick verschiebt zwischen Hand und Beutel."
             )
             return HoverInfo("Löschmodus", [state, "Klick: umschalten"], (230, 120, 100))
+        if kind == "grey_trash":
+            listed = len(run.spell_filter.grey)
+            return HoverInfo(
+                "Grauliste in den Mülleimer",
+                [
+                    "Löscht alle Zauber im Beutel, die auf deiner Grauliste stehen.",
+                    "Zauber in den Augmentationen bleiben.",
+                    f"Grauliste: {listed} Zauber (Mittelklick auf einen Zauber oder Pause → Zauberfilter).",
+                ],
+                (230, 120, 100),
+            )
+        if kind == "empty_wands":
+            return HoverInfo(
+                "Alle Augmentationen leeren",
+                [
+                    "Legt jeden Zauber aus allen Augmentationen in den Beutel.",
+                    "Es wird nichts gelöscht. Nur wo Augmentationen umgebaut werden dürfen.",
+                ],
+                (200, 214, 220),
+            )
         if kind == "drop":
             return HoverInfo(
                 "Löschen",

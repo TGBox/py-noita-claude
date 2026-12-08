@@ -45,6 +45,7 @@ def title_items(saved_depth: int | None, live: bool = False) -> list[MenuItem]:
     items += [
         ("sandbox", "Sandbox"),
         ("codex", "Kodex"),
+        ("spell_filter", "Zauberfilter"),
         ("controls", "Steuerung"),
         ("options", "Optionen"),
         ("quit", "Beenden"),
@@ -57,6 +58,7 @@ PAUSE_ITEMS: tuple[MenuItem, ...] = (
     ("inventory", "Rucksack"),
     ("controls", "Steuerung"),
     ("options", "Optionen"),
+    ("spell_filter", "Zauberfilter"),
     ("restart", "Neuer Lauf"),
     ("title", "Speichern und zum Titel"),
     ("quit", "Speichern und beenden"),
@@ -76,14 +78,14 @@ def help_lines(bindings: Bindings, pad: bool = False) -> list[tuple[str, str]]:
 
     Only one device is shown: keyboard and mouse, or the gamepad once one is connected.
     """
-    if pad:
-        lines = [("Linker Stick", "Laufen"), ("Rechter Stick", "Zielen")]
+    if pad:  # drawn as controller icons (playtest 2026-12)
+        lines = [("⟦lstick⟧", "Laufen"), ("⟦rstick⟧", "Zielen")]
         lines += [
-            (bindings.describe_pad(a.key), a.label_de)
+            (bindings.pad_token(a.key), a.label_de)
             for a in ACTIONS
             if bindings.pad.get(a.key) and a.key not in ("left", "right")
         ]
-        lines.append(("Start", "Pause"))
+        lines.append(("⟦start⟧", "Pause"))
         return lines
     lines = [(bindings.describe(a.key), a.label_de) for a in ACTIONS if bindings.keys.get(a.key)]
     lines.insert(4, ("1-4 / Mausrad", "Augmentation wählen"))
@@ -117,6 +119,18 @@ def codex_entries(records: Records) -> tuple[list[tuple[str, bool]], list[tuple[
         if not spec.prop
     ]
     return blocks, creatures
+
+
+BLOCK_BY_KEY = {block.key: block for block in BLOCKS}
+
+
+def spell_filter_rows(records: Records, spell_filter: Any) -> list[MenuItem]:
+    """Every spell the player has found (and every listed one), by kind, then name."""
+    keys = set(records.blocks) | set(spell_filter.grey) | set(spell_filter.black)
+    order = list(Category)
+    blocks = [b for b in BLOCKS if b.key in keys and not b.retired]
+    blocks.sort(key=lambda b: (order.index(b.category), b.name_de.lower()))
+    return [(b.key, b.name_de) for b in blocks]
 
 
 class Menus:
@@ -258,7 +272,7 @@ class Menus:
         width, height = screen.get_size()
         panel_w, row_h = round(520 * s), round(40 * s)
         entries = Options.ENTRIES
-        panel_h = round(100 * s) + len(entries) * (row_h + round(8 * s))
+        panel_h = round(100 * s) + (len(entries) + 1) * (row_h + round(8 * s))
         box = ui.panel(screen, ((width - panel_w) // 2, round(height * 0.16), panel_w, panel_h))
         ui.text(screen, "Optionen", (box.centerx, box.y + round(14 * s)), round(32 * s), ui.ACCENT, heading=True,
                 anchor="midtop")  # fmt: skip
@@ -287,6 +301,11 @@ class Menus:
                 )
                 ui.bar(screen, bar, value / 10, (176, 70, 70))
             rects.append(rect)
+        index = len(entries)  # playtest 2026-12: a way back without ESC
+        rect = pygame.Rect(box.x + round(30 * s), box.y + round(66 * s) + index * (row_h + round(8 * s)),
+                           panel_w - round(60 * s), row_h)  # fmt: skip
+        ui.button(screen, rect, "Zurück", selected=index == selected, size=round(19 * s))
+        rects.append(rect)
         hint = "Hoch/Runter: wählen | Links/Rechts oder Klick: ändern | ESC: zurück"
         ui.text(
             screen,
@@ -296,6 +315,80 @@ class Menus:
             ui.DIM,
             anchor="midtop",
         )
+        return rects
+
+    # ----------------------------------------------------------- spell filter
+
+    def draw_spell_filter(
+        self,
+        screen: pygame.Surface,
+        rows: Sequence[MenuItem],
+        selected: int,
+        spell_filter: Any,
+        note: str = "",
+    ) -> list[pygame.Rect]:
+        """The player's grey and black spell lists (all runs): one row per known spell."""
+        from src.spell_filter import STATE_COLOR, STATE_DE
+
+        ui.shade(screen, 215)
+        s = ui.scale_of(screen)
+        width, height = screen.get_size()
+        panel_w = round(700 * s)
+        top = round(20 * s)
+        box = ui.panel(screen, ((width - panel_w) // 2, top, panel_w, height - 2 * top))
+        ui.text(screen, "Zauberfilter", (box.x + round(20 * s), box.y + round(10 * s)), round(30 * s),
+                ui.ACCENT, heading=True)  # fmt: skip
+        grey, black = len(spell_filter.grey), len(spell_filter.black)
+        ui.text(screen, f"Grauliste: {grey}   Schwarze Liste: {black}",
+                (box.right - round(20 * s), box.y + round(22 * s)), round(15 * s), ui.GOLD,
+                anchor="topright")  # fmt: skip
+        explain = (
+            "Grauliste: ein Knopf im Rucksack wirft diese Zauber aus dem Beutel.  "
+            "Schwarze Liste: wird nicht mehr angeboten und sofort gelöscht."
+        )
+        y = box.y + round(52 * s)
+        for line in ui.wrap(explain, round(14 * s), panel_w - round(40 * s)):
+            ui.text(screen, line, (box.x + round(20 * s), y), round(14 * s), ui.DIM)
+            y += round(18 * s)
+        list_top = y + round(8 * s)
+        row_h = round(26 * s)
+        bottom = box.bottom - round(70 * s)
+        visible = max(4, (bottom - list_top) // row_h)
+        first = min(max(0, selected - visible // 2), max(0, len(rows) - visible))
+        rects = [pygame.Rect(0, 0, 0, 0)] * len(rows)
+        icon = row_h - round(6 * s)
+        for index in range(first, min(len(rows), first + visible)):
+            key, label = rows[index]
+            rect = pygame.Rect(box.x + round(20 * s), list_top + (index - first) * row_h,
+                               panel_w - round(40 * s), row_h - round(2 * s))  # fmt: skip
+            rects[index] = rect
+            chosen = index == selected
+            if chosen:
+                pygame.draw.rect(screen, ui.SELECT, rect)
+                pygame.draw.rect(screen, ui.SELECT_EDGE, rect, 1)
+            if key == "back":
+                ui.text(screen, label, rect.center, round(16 * s), ui.GOLD if chosen else ui.TEXT,
+                        heading=True, anchor="center")  # fmt: skip
+                continue
+            screen.blit(ui.block_icon(key, icon), (rect.x + round(4 * s), rect.y + round(2 * s)))
+            category = CATEGORY_DE.get(BLOCK_BY_KEY[key].category, "") if key in BLOCK_BY_KEY else ""
+            ui.text(screen, label, (rect.x + icon + round(12 * s), rect.centery), round(15 * s),
+                    ui.GOLD if chosen else ui.TEXT, anchor="midleft")  # fmt: skip
+            ui.text(screen, category, (rect.x + round(330 * s), rect.centery), round(13 * s), ui.DIM,
+                    anchor="midleft")  # fmt: skip
+            state = spell_filter.state(key)
+            ui.text(screen, ("‹ " if chosen else "") + STATE_DE[state] + (" ›" if chosen else ""),
+                    (rect.right - round(10 * s), rect.centery), round(15 * s), STATE_COLOR[state],
+                    bold=bool(state), anchor="midright")  # fmt: skip
+        if len(rows) > visible:
+            ui.text(screen, f"{first + 1}–{min(len(rows), first + visible)} von {len(rows)}",
+                    (box.centerx, bottom + round(4 * s)), round(13 * s), ui.DIM, anchor="midtop")  # fmt: skip
+        if note:
+            ui.text(screen, note, (box.centerx, box.bottom - round(52 * s)), round(15 * s), ui.GOLD,
+                    bold=True, anchor="midtop")  # fmt: skip
+        hint = "Hoch/Runter: wählen | Links/Rechts, Enter oder Klick: Liste ändern | ESC: zurück"
+        ui.text(screen, hint, (box.centerx, box.bottom - round(28 * s)), round(14 * s), ui.DIM,
+                anchor="midtop")  # fmt: skip
         return rects
 
     # --------------------------------------------------------------- controls
@@ -354,7 +447,7 @@ class Menus:
                 binding = "Taste drücken ..." if chosen and capturing else bindings.describe(key)
                 ui.text(screen, binding, (key_x, rect.centery), round(15 * s), ui.GOLD if chosen else ui.TEXT,
                         bold=True, anchor="midleft")  # fmt: skip
-                pad = "Knopf drücken ..." if chosen and capturing else bindings.describe_pad(key)
+                pad = "Knopf drücken ..." if chosen and capturing else bindings.pad_token(key)
                 ui.text(screen, pad, (pad_x, rect.centery), round(15 * s), ui.GOLD if chosen else ui.DIM,
                         anchor="midleft")  # fmt: skip
             else:
@@ -558,16 +651,27 @@ def draw_empress_bargain_menu(
     """The Empress's offer (Contract V17/V22, Card F08): two answers, no way round them."""
     sw, sh = surface.get_size()
     s = ui.scale_of(surface)
-    ui.shade(surface, 170)
+    ui.shade(surface, 225)
     ui.text(surface, "Die Böse Kaiserin bietet dir an:", (sw / 2, sh * 0.32), round(20 * s),
             ui.DIM, anchor="center")  # fmt: skip
     ui.text(surface, "„Herrsche mit mir.“", (sw / 2, sh * 0.39), round(30 * s), ui.GOLD,
             heading=True, anchor="center")  # fmt: skip
-    for index, label in enumerate(("Die Hälfte des Multiversums", "Nein danke")):
+    # playtest 2026-12: nobody could tell that "yes" ends the whole run
+    answers = (
+        ("Die Hälfte des Multiversums annehmen", "Der Lauf endet hier – mit dem bösen Ende.",
+         (240, 110, 100)),
+        ("Nein danke", "Der Kampf gegen die Kaiserin geht weiter.", ui.DIM),
+    )  # fmt: skip
+    for index, (label, consequence, color) in enumerate(answers):
         chosen = index == selected_index
-        ui.text(surface, ("> " if chosen else "") + label, (sw / 2, sh * (0.52 + 0.08 * index)),
+        y = sh * (0.50 + 0.11 * index)
+        ui.text(surface, ("> " if chosen else "") + label, (sw / 2, y),
                 round(22 * s), ui.GOLD if chosen else ui.TEXT, bold=chosen, anchor="center")  # fmt: skip
-    ui.text(surface, "W/S: wählen   Enter: antworten", (sw / 2, sh * 0.74), round(14 * s), ui.DIM,
+        ui.text(surface, consequence, (sw / 2, y + round(24 * s)), round(15 * s),
+                color if chosen else ui.DIM, bold=chosen and index == 0, anchor="center")  # fmt: skip
+    ui.text(surface, "ACHTUNG: Annehmen beendet das Spiel. Es gibt kein Zurück.",
+            (sw / 2, sh * 0.76), round(16 * s), (240, 110, 100), bold=True, anchor="center")  # fmt: skip
+    ui.text(surface, "[W]/[S]: wählen   [Enter]: antworten", (sw / 2, sh * 0.82), round(14 * s), ui.DIM,
             anchor="center")  # fmt: skip
 
 
@@ -768,14 +872,34 @@ def draw_trader_menu(
                 ui.GOLD if selected else ui.DIM,
             )
 
+    draw_menu_note(surface, run)
     ui.text(
         surface,
-        "Pfeiltasten/[1-4]: Angebot wählen  |  [Enter]: Kaufen  |  [T]: Proben-Tausch  |  [Esc]: Zurück",
+        "Pfeiltasten: Angebot wählen  |  [Enter]: Kaufen  |  [T]: Proben-Tausch  |  [Esc]: Zurück",
         (sw / 2, sh - 35 * s),
         round(14 * s),
         ui.DIM,
         anchor="center",
     )
+
+
+def draw_menu_note(surface: pygame.Surface, run: Any) -> None:
+    """What the last purchase or build did, in big letters above the key hints."""
+    if getattr(run, "menu_note_time", 0.0) <= 0 or not getattr(run, "menu_note", ""):
+        return
+    sw, sh = surface.get_size()
+    s = ui.scale_of(surface)
+    ok = run.menu_note_ok
+    fade = min(1.0, run.menu_note_time / 0.5)
+    color = (120, 225, 130) if ok else (240, 110, 100)
+    color = tuple(round(c * (0.4 + 0.6 * fade)) for c in color)
+    size = round(20 * s)
+    width = ui.font(size, bold=True).size(run.menu_note)[0] + round(40 * s)
+    rect = pygame.Rect(0, 0, width, round(36 * s))
+    rect.center = (round(sw / 2), round(sh - 78 * s))
+    ui.panel(surface, rect, alpha=240, studs=False)
+    pygame.draw.rect(surface, color, rect, 2)
+    ui.text(surface, run.menu_note, rect.center, size, color, bold=True, anchor="center")
 
 
 def draw_fabricator_menu(
@@ -829,7 +953,7 @@ def draw_fabricator_menu(
         )
     else:
         # Display recipes in a scrollable list or cards
-        card_w, card_h = round(440 * s), round(52 * s)
+        card_w, card_h = round(620 * s), round(52 * s)
         gap = round(8 * s)
         visible_count = min(len(blueprints), 6)
         start_idx = max(0, min(selected_index - 2, len(blueprints) - visible_count))
@@ -870,12 +994,29 @@ def draw_fabricator_menu(
             ui.text(
                 surface,
                 status_txt,
-                (rect.right - round(12 * s), cy + round(10 * s)),
+                (rect.right - round(12 * s), cy),  # beside the name: the cost line is long
                 body,
                 status_col,
                 anchor="topright",
             )
 
+        # what the selected module does (playtest 2026-12: you bought blind before)
+        selected_key = blueprints[max(0, min(selected_index, len(blueprints) - 1))]
+        _draw_block_details(
+            surface,
+            selected_key,
+            pygame.Rect(
+                x,
+                top + visible_count * (card_h + gap) + round(4 * s),
+                card_w,
+                min(
+                    round(150 * s),
+                    round(sh - 100 * s) - (top + visible_count * (card_h + gap) + round(4 * s)),
+                ),
+            ),
+        )
+
+    draw_menu_note(surface, run)
     ui.text(
         surface,
         "Pfeiltasten: Bauplan wählen  |  [Enter]: Modul bauen  |  [Esc]: Zurück",
@@ -884,6 +1025,33 @@ def draw_fabricator_menu(
         ui.DIM,
         anchor="center",
     )
+
+
+def _draw_block_details(surface: pygame.Surface, key: str, rect: pygame.Rect) -> None:
+    """Icon, name and effect of one building block (the hover lines of the inventory)."""
+    from src.hover import block_lines
+    from src.spells import CATALOG
+
+    block = CATALOG.get(key)
+    if block is None or rect.height < 40:
+        return
+    s = ui.scale_of(surface)
+    ui.panel(surface, rect, alpha=235, studs=False)
+    pad = round(10 * s)
+    icon = round(32 * s)
+    surface.blit(ui.block_icon(key, icon), (rect.x + pad, rect.y + pad))
+    ui.text(surface, f"Wirkung: {block.name_de}", (rect.x + 2 * pad + icon, rect.y + pad),
+            round(16 * s), ui.GOLD, heading=True)  # fmt: skip
+    body = round(13 * s)
+    line_h = round(17 * s)
+    y = rect.y + pad + round(22 * s)
+    width = rect.width - 3 * pad - icon
+    for line in block_lines(block):
+        for part in ui.wrap(line, body, width):
+            if y + line_h > rect.bottom - pad // 2:
+                return
+            ui.text(surface, part, (rect.x + 2 * pad + icon, y), body, ui.TEXT)
+            y += line_h
 
 
 def draw_experiment_menu(
