@@ -1,8 +1,12 @@
 # Changelog
 
+## SemVer v2.0.3
+
+- 2026-12-09 (aa07f27): fix: fix regressiontest that failed the github action
+
 ## SemVer v2.0.2
 
-- 2026-12-09 (f44b4f0): fix: fix level designs
+- 2026-12-09 (d266f25): fix: fix level designs
 
 ## SemVer v2.0.0
 
