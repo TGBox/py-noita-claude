@@ -2,20 +2,29 @@
 
 import random
 
+import pytest
+
 import src.materials as mat
+
+
+@pytest.fixture(autouse=True)
+def _default_materials():
+    """Entering a universe activates its material set: give later tests the default back."""
+    yield
+    from src.loot import set_excluded_blocks
+
+    mat.activate(mat.DEFAULT_SET)
+    set_excluded_blocks(())
 
 
 def test_carried_blood_stays_blood_in_the_spore_club() -> None:
     from src.flask import Flask
 
     mat.activate_key("sporenklub")
-    try:
-        flask = Flask("blood", 100)
-        assert mat.MATERIALS[flask.material].key == "blood"
-        assert mat.MATERIALS[flask.material].glow == 0
-        assert mat.MATERIALS[mat.resolve("mucus")].key == "mucus"
-    finally:
-        mat.activate(mat.DEFAULT_SET)
+    flask = Flask("blood", 100)
+    assert mat.MATERIALS[flask.material].key == "blood"
+    assert mat.MATERIALS[flask.material].glow == 0
+    assert mat.MATERIALS[mat.resolve("mucus")].key == "mucus"
 
 
 def test_spore_club_pools_are_still_neon_juice() -> None:
