@@ -6,6 +6,8 @@ from pathlib import Path
 
 from src.sprite_render import ASSET_ROOT
 from src.universes.catalog import ALL_UNIVERSES
+from tools import sprites_natives as natives
+from tools import sprites_rework as rework
 from tools.palette import make_ramp
 from tools.sprites import (
     PixelCanvas,
@@ -810,7 +812,11 @@ def build_creature_sheets(
         for spawn in u.creatures:
             species = spawn.species
 
-            if species == "tuersteherpilz":
+            if species in natives.NATIVES:  # hand-drawn (plan 2026-12, phase 6)
+                anims = natives.frames(natives.NATIVES[species])
+                idle = anims["idle"]
+                glow = []
+            elif species == "tuersteherpilz":
                 idle = [_draw_tuersteherpilz(y) for y in (0, 1, 0, -1)]
                 walk = [
                     _draw_tuersteherpilz(0, 0, 0),
@@ -941,39 +947,36 @@ def build_creature_sheets(
                     "hurt": [_draw_zottenwurm(1), _draw_zottenwurm(0)],
                 }
                 glow = []
-            elif species == "aktenfresser":
-                idle = [_draw_aktenfresser(y) for y in (0, 1, 0, -1)]
-                walk = [
-                    _draw_aktenfresser(0, 0, 0),
-                    _draw_aktenfresser(-1, 1, 3),
-                    _draw_aktenfresser(0, 0, 0),
-                    _draw_aktenfresser(1, 0, -3),
-                ]
+            elif species == "aktenfresser":  # hand-drawn (plan 2026-12, phase 6)
+                af = rework.draw_aktenfresser
                 anims = {
-                    "idle": idle,
-                    "walk": walk,
-                    "windup": [_draw_aktenfresser(-1, 1), _draw_aktenfresser(0, 2)],
-                    "attack": [_draw_aktenfresser(1, 3), _draw_aktenfresser(0, 0)],
-                    "hurt": [_draw_aktenfresser(1), _draw_aktenfresser(0)],
-                    "dig": [_draw_aktenfresser(0, 2, 2), _draw_aktenfresser(1, 3, -1)],
+                    "idle": [af(0), af(1), af(0), af(0)],
+                    # it chomps its way through the paper while it walks
+                    "walk": [
+                        af(0, False, 0, 0),
+                        af(1, True, 1, 2),
+                        af(0, False, 0, 0),
+                        af(1, True, -1, -2),
+                    ],
+                    "windup": [af(1, True), af(2, True)],
+                    "attack": [af(0, True, 1), af(0, False)],
+                    "hurt": [af(1, True), af(0)],
+                    "dig": [af(0, True, 1), af(1, False, -1)],
                 }
+                idle = anims["idle"]
                 glow = []
-            elif species == "stempler":
-                idle = [_draw_stempler(y) for y in (0, 1, 0, -1)]
-                walk = [
-                    _draw_stempler(0, 0, 0),
-                    _draw_stempler(-1, 1, 3),
-                    _draw_stempler(0, 0, 0),
-                    _draw_stempler(1, 0, -3),
-                ]
+            elif species == "stempler":  # hand-drawn (plan 2026-12, phase 6)
+                st = rework.draw_stempler
                 anims = {
-                    "idle": idle,
-                    "walk": walk,
-                    "windup": [_draw_stempler(-1, 2), _draw_stempler(0, 3)],
-                    "attack": [_draw_stempler(1, -1), _draw_stempler(0, 0)],
-                    "hurt": [_draw_stempler(1), _draw_stempler(0)],
-                    "stamp": [_draw_stempler(-1, 3), _draw_stempler(1, -1)],
+                    "idle": [st(1, 0, 0), st(1, 0, 1), st(1, 0, 0), st(1, 0, 0)],
+                    # the heavy stamp swings up and down with every step
+                    "walk": [st(1, 0), st(2, 1, 1), st(1, 0), st(0, -1, 1)],
+                    "windup": [st(2, 0), st(2, 0, 1)],
+                    "attack": [st(0, 0), st(0, 0)],
+                    "hurt": [st(1, 0, 1), st(1, 0)],
+                    "stamp": [st(2, 0), st(0, 0)],
                 }
+                idle = anims["idle"]
                 glow = []
             elif species == "paragraphenreiter":
                 idle = [_draw_paragraphenreiter(y, 0) for y in (0, 1, 0, -1)]

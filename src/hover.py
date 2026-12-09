@@ -32,7 +32,7 @@ from src.materials import (
 )
 from src.perks import PERK_BY_KEY
 from src.spells import CATALOG, Block, Category
-from src.wand import WandSpec
+from src.wand import WandSpec, evaluate_wand
 
 PICKUP_HOVER = 7.0  # px around an item that count as "on" it
 CREATURE_HOVER = 2  # px of slack around a creature's box
@@ -141,6 +141,9 @@ def stance_de(creature: Creature) -> str:
     return label
 
 
+WEAKNESS_DE = {"fire": "Feuer", "acid": "Säure", "water": "Wasser", "shock": "Strom"}
+
+
 def describe_creature(creature: Creature) -> HoverInfo:
     spec = creature.spec
     lines = []
@@ -162,6 +165,12 @@ def describe_creature(creature: Creature) -> HoverInfo:
         traits.append("explodiert")
     if traits:
         lines.append(", ".join(traits).capitalize())
+    weak = getattr(spec, "weak_material", "")
+    if weak:
+        lines.append(f"Schwäche: {WEAKNESS_DE.get(weak, weak)}")
+    resist = getattr(spec, "resist_material", "")
+    if resist:
+        lines.append(f"Widersteht: {WEAKNESS_DE.get(resist, resist)}")
     if not spec.prop:
         lines.append(f"Beute: {spec.pearls} Gold")
     color = (236, 90, 90) if not spec.prop else (214, 190, 140)
@@ -176,6 +185,8 @@ def describe_creature(creature: Creature) -> HoverInfo:
 def block_lines(block: Block) -> list[str]:
     """Category, cost and the numbers that matter for one building block."""
     lines = [CATEGORY_DE[block.category]]
+    if block.category is Category.FORM and block.trigger is not None:
+        lines[0] += f" mit Zünder: {block.trigger.value}"
     cost = f"Mana: {block.mana:g}"
     if block.cast_delay:
         cost += f"   Verzögerung: {block.cast_delay:+.2f} s"
@@ -224,7 +235,26 @@ WAND_STATS: tuple[tuple[str, object, float, bool, str], ...] = (
     ("Plätze", lambda s: s.capacity or len(s.blocks), 12.0, True, "{:.0f}"),
     ("Zauber/Wurf", lambda s: s.casts, 3.0, True, "{:.0f}"),
     ("Streuung", lambda s: math.degrees(s.spread), 8.0, False, "{:.1f}°"),
-)
+    # preview from 10 s of simulated fire (plan "Verbesserungen" 2026-12)
+    ("Schaden/s", lambda s: evaluate_wand(s).dps, 150.0, True, "{:.0f}"),
+    ("Flux-Bilanz", lambda s: s.mana_regen - evaluate_wand(s).flux_per_second, 100.0, True,
+     "{:+.0f}/s"),
+)  # fmt: skip
+
+
+def wand_summary_de(spec: WandSpec) -> list[str]:
+    """Lines about a wand's built-in blocks and whether it can fire forever."""
+    stats = evaluate_wand(spec)
+    lines = []
+    if spec.always_cast:
+        names = ", ".join(CATALOG[key].name_de for key in spec.always_cast)
+        lines.append(f"Immer wirkend: {names}")
+    if spec.blocks:
+        lines.append("Feuert endlos." if stats.endless else "Flux reicht nicht für Dauerfeuer.")
+    if stats.empties:
+        names = ", ".join(CATALOG[key].name_de for key in stats.empties)
+        lines.append(f"Ladungen leer nach 10 s: {names}")
+    return lines
 
 
 def wand_values(spec: WandSpec) -> list[tuple[str, float, float, bool, str]]:
@@ -317,6 +347,7 @@ def describe_pickup(
         new = [CATALOG[k].name_de for k in item.wand.blocks if known is not None and k not in known]
         if new:
             lines.append("Neu darin: " + ", ".join(dict.fromkeys(new)))
+        lines += wand_summary_de(item.wand)
     elif item.flask is not None:
         flask = item.flask
         if flask.empty:
@@ -475,4 +506,33 @@ def _inspect(
     width, height = getattr(world, "width", 0), getattr(world, "height", 0)
     if not (0 <= x < width and 0 <= y < height):
         return HoverInfo("", [], kind="none")
+    for chamber in getattr(run, "edge_chambers", ()):
+        px, py, plate_w = chamber.plate
+        on_plate = px - 2 <= x < px + plate_w + 2 and py - 9 <= y <= py
+        if chamber.kind == "raetsel" and not chamber.opened and on_plate:
+            return HoverInfo(
+                "Druckplatte",
+                [f"Verlangt {chamber.need_de}.", "Darunter liegt eine versiegelte Kammer."],
+                (236, 196, 72), "material",
+            )  # fmt: skip
+    if getattr(run, "can_cross_border", False):
+        from src.parallel_worlds import BORDER_ZONE_WIDTH
+
+        if x < BORDER_ZONE_WIDTH or x >= width - BORDER_ZONE_WIDTH:
+            return describe_border(run.parallel, -1 if x < BORDER_ZONE_WIDTH else 1)
     return describe_material(world.get(x, y)) or HoverInfo("", [], kind="none")
+
+
+def describe_border(parallel: int, side: int) -> HoverInfo:
+    """Tooltip of the toxic world edge: what lies beyond it."""
+    beyond = parallel + side
+    if beyond == 0:
+        target = "die Hauptwelt"
+    else:
+        direction = "Ost" if beyond > 0 else "West"
+        target = f"Parallelwelt {direction} {abs(beyond)}"
+    lines = ["Toxische Bürokratie-Barriere: tut weh, solange du drinstehst."]
+    lines.append(f"Dahinter: {target}.")
+    if abs(beyond) > abs(parallel):
+        lines.append("Härtere Gegner, bessere Beute. Wer schon dort war, findet nichts mehr.")
+    return HoverInfo("Weltrand", lines, (150, 120, 235), "material")

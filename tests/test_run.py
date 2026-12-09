@@ -16,6 +16,14 @@ from src.world import World
 DT = 1 / 60
 
 
+def walk_out(run: Run, side: int) -> None:
+    """Put the player at the left (-1) or right (+1) world edge and let it cross over."""
+    _x, y = run.border_gates[side]
+    x = 3 if side < 0 else run.world.width - 3 - run.player.width
+    run.player.place(x, y - run.player.height)
+    run.update(DT, Controls())
+
+
 class TestLoot(unittest.TestCase):
     def test_generated_wands_are_valid_and_castable(self) -> None:
         rng = random.Random(1)
@@ -792,20 +800,38 @@ class TestVaults(unittest.TestCase):
 
 
 class TestMirrorWorld(unittest.TestCase):
-    def test_portal_in_the_first_vault_leads_into_a_mirrored_harder_world(self) -> None:
+    def test_walking_out_east_leads_into_a_mirrored_harder_world(self) -> None:
         run = Run(23)
-        portal = next(item for item in run.pickups if item.portal)
+        self.assertFalse(any(item.portal for item in run.pickups))  # no wobble portal any more
         normal = [c.max_hp for c in run.enemies.creatures if not c.spec.prop]
-        run.player.place(int(portal.x) - 4, int(portal.y) - 9)
-        run._pick_up()
+        walk_out(run, 1)
         self.assertTrue(run.mirror)
         self.assertEqual(run.depth_index, 0)
-        self.assertTrue(any(item.portal for item in run.pickups))  # the next portal waits already
+        self.assertEqual(set(run.border_gates), {-1, 1})  # the way on is open again
         tough = [c for c in run.enemies.creatures if not c.spec.prop and not c.spec.boss]
         self.assertTrue(all(c.max_hp > c.spec.hp * 1.5 for c in tough))
         self.assertTrue(normal)
-        self.assertFalse(run.world.rect_blocked(*run.level.spawn, run.player.width, run.player.height))
+        # arrived at the west edge, standing free in the tunnel
+        self.assertLess(run.player.x, run.world.width // 4)
+        self.assertFalse(run.world.rect_blocked(run.player.x, run.player.y, run.player.width,
+                                                run.player.height))  # fmt: skip
         self.assertGreater(run.projectiles.enemy_damage, 1.0)
+
+    def test_the_border_zone_hurts(self) -> None:
+        run = Run(23)
+        _x, y = run.border_gates[1]
+        run.player.place(run.world.width - 20 - run.player.width, y - run.player.height)
+        hp = run.player.hp
+        run.update(DT, Controls())
+        self.assertEqual(run.parallel, 0)
+        self.assertLess(run.player.hp, hp)
+
+    def test_walking_back_leads_home(self) -> None:
+        run = Run(23)
+        walk_out(run, 1)
+        walk_out(run, -1)
+        self.assertEqual(run.parallel, 0)
+        self.assertFalse(run.mirror)
 
     def test_mirrored_level_is_the_flipped_original(self) -> None:
         from src.world import World
@@ -870,14 +896,12 @@ class TestBiomeCount(unittest.TestCase):
 
 
 class TestParallelWorlds(unittest.TestCase):
-    def test_portals_lead_ever_further(self) -> None:
+    def test_edges_lead_ever_further(self) -> None:
         run = Run(28)
         powers = [run.power]
         for world in (1, 2, 3):
-            portal = next(item for item in run.pickups if item.portal)
-            run.player.place(int(portal.x) - 4, int(portal.y) - 9)
-            run._pick_up()
-            self.assertEqual(abs(run.parallel), world)  # east or west, always further out
+            walk_out(run, 1)
+            self.assertEqual(run.parallel, world)  # always further east
             self.assertEqual(run.mirror, world % 2 == 1)
             powers.append(run.power)
         self.assertEqual(powers, sorted(powers))
@@ -903,10 +927,9 @@ class TestKnockback(unittest.TestCase):
 
 
 class TestWestAndItems(unittest.TestCase):
-    def test_west_portal_leads_into_darker_worlds(self) -> None:
+    def test_walking_out_west_leads_into_darker_worlds(self) -> None:
         run = Run(33)
-        run.level = run.level.__class__(run.level.spawn, run.level.exit, run.level.arena, None, (50, 300))
-        run.enter_mirror()
+        walk_out(run, -1)
         self.assertEqual(run.parallel, -1)
         self.assertLess(run.darkness, 1.0)
         self.assertGreater(run.power, 1.0)

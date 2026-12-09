@@ -1,8 +1,13 @@
 # Changelog
 
+## SemVer v2.1.0
+
+- 2026-12-09 (79bf5f1): feat: update sprites, rework spells and levels
+
 ## SemVer v2.0.4
 
-- 2026-12-09 (0107c83): fix: add preventive regressiontest fix for future mishaps
+- 2026-12-09 (590ab31): Merge pull request #27 from TGBox/persistent-test-fixes
+- 2026-12-09 (7d8e684): fix: add preventive regressiontest fix for future mishaps
 
 ## SemVer v2.0.3
 

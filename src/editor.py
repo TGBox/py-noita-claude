@@ -19,6 +19,7 @@ from src.hover import HoverInfo, block_lines, compare, wand_values
 from src.hud import draw_flask_icon
 from src.inventory import BAG_SIZE, SORT_MODES, spec_of
 from src.spells import CATALOG
+from src.wand import evaluate_wand
 
 NOTICE_TIME = 2.5
 DOUBLE_CLICK = 0.35  # seconds between two clicks of a double click
@@ -238,7 +239,9 @@ class WandEditor:
             wand = inventory.wands[index]
             active = index == inventory.active
             label = f"{index + 1}. {wand.spec.name_de}" + ("  (in der Hand)" if active else "")
-            ui.text(screen, label, (x, y), round(16 * s), ui.GOLD if active else ui.TEXT, heading=True)
+            title = ui.text(screen, label, (x, y), round(16 * s), ui.GOLD if active else ui.TEXT,
+                            heading=True)  # fmt: skip
+            self._always_cast(screen, wand.spec.always_cast, (title.right + round(10 * s), y), s)
         for index, rect in current.handles:
             self._handle(screen, pygame.Rect(rect), index == inventory.active, hovered == ("wand", index))
         for index, rect in current.stats:
@@ -356,6 +359,22 @@ class WandEditor:
         pygame.draw.line(screen, (150, 84, 86), (cx - r + 5, cy + r - 6), (cx + r - 6, cy - r + 6), max(3, r // 3))
         pygame.draw.circle(screen, (255, 196, 150) if active else (120, 70, 72), (cx + r - 7, cy - r + 7), max(2, r // 5))
 
+    def _always_cast(
+        self, screen: pygame.Surface, keys: tuple[str, ...], pos: tuple[int, int], s: float
+    ) -> None:
+        """"Immer wirkend": built-in blocks beside the wand's name, framed in gold."""
+        if not keys:
+            return
+        x, y = pos
+        label = ui.text(screen, "Immer:", (x, y + round(2 * s)), round(13 * s), ui.GOLD)
+        x = label.right + round(4 * s)
+        size = round(18 * s)
+        for key in keys:
+            frame = pygame.Rect(x, y, size, size)
+            screen.blit(ui.block_icon(key, size - 4), (x + 2, y + 2))
+            pygame.draw.rect(screen, ui.GOLD, frame, max(1, round(2 * s)))
+            x += size + round(4 * s)
+
     def _stats(self, screen: pygame.Surface, rect: pygame.Rect, spec, other, s: float) -> None:
         """Wand stats as two columns of small bars, coloured against the wand in hand."""
         rows = wand_values(spec)
@@ -378,8 +397,12 @@ class WandEditor:
             bar_x = x + round(72 * s)
             bar_w = column_w - round(72 * s) - round(52 * s)
             ui.bar(screen, (bar_x, y + round(4 * s), bar_w, round(6 * s)), fill, (176, 70, 70), marker=marker)
-            ui.text(screen, shown, (bar_x + bar_w + round(4 * s), y), round(12 * s), color)
+            shown_rect = ui.text(screen, shown, (bar_x + bar_w + round(4 * s), y), round(12 * s), color)
+            if others is not None:
+                ui.compare_arrow(screen, (shown_rect.right + round(5 * s), y + round(7 * s)), verdict,
+                                 max(2, round(3 * s)))  # fmt: skip
         shuffle = "mischt" if spec.shuffle else "feste Folge"
+        shuffle += " · endlos" if evaluate_wand(spec).endless else " · Flux knapp"
         x = rect.x + column_w
         y = rect.y + (half - 1) * row_h if len(rows) % 2 else rect.y + half * row_h
         ui.text(screen, shuffle, (x, y), round(12 * s), ui.GOLD if spec.shuffle else ui.DIM)

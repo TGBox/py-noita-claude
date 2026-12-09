@@ -517,7 +517,72 @@ def _matter_eater(c: _Canvas) -> None:
     c.dot(5, 6, c.dark)
 
 
+def _path_glyph(c: _Canvas, b: Block) -> bool:
+    """Glyphs of the modifiers from the plan "Verbesserungen" (2026-12)."""
+    if b.path == "orbit":
+        c.ring(7.5, 7.5, 5, c.dark)
+        c.ring(7.5, 7.5, 2.5)
+        c.dot(12, 7.5, c.light)
+    elif b.path == "spiral":
+        for x in range(2, 14):
+            c.dot(x, 7.5 + 3 * math.sin(x * 1.1), c.light if x % 3 else None)
+    elif b.path == "pingpong":
+        c.line(3, 6, 12, 6, c.light)
+        c.line(12, 9, 3, 9)
+        c.line(10, 4, 12, 6, c.light)
+        c.line(5, 11, 3, 9)
+    elif b.phasing:
+        for x in (4, 7, 10):
+            c.line(x, 3, x, 12, c.dark)
+        c.line(2, 7.5, 13, 7.5, c.light)
+    elif b.short_homing:
+        c.ring(7.5, 7.5, 5, c.dark)
+        c.disc(7.5, 7.5, 1.5, c.light)
+        c.line(7.5, 1, 7.5, 3)
+        c.line(7.5, 12, 7.5, 14)
+    elif b.chain_bonus:
+        _chain(c)
+        c.dot(12, 3, c.light)
+    elif b.wet_bonus:
+        _drop(c)
+        c.line(11, 3, 13, 3, c.light)
+    elif b.charged_bonus:
+        _bolt(c)
+        c.line(11, 3, 13, 3, c.light)
+    elif b.bone_shards:
+        c.disc(4, 7.5, 1.8)
+        for dy in (-3, 0, 3):
+            c.line(7, 7.5 + dy / 2, 12, 7.5 + dy, c.light)
+    elif b.burn_factor > 1.0:
+        _flame(c)
+        _cycle_mark(c)
+    elif b.end_pool:
+        c.line(3, 12, 12, 12, c.dark)
+        c.line(4, 11, 11, 11)
+        _flame(c)
+    else:
+        return False
+    return True
+
+
+def _cycle_mark(c: _Canvas) -> None:
+    c.ring(12, 3.5, 1.5, c.light)
+
+
+def _trigger_badge(c: _Canvas, trigger: Trigger) -> None:
+    """Small golden corner mark: this form has a built-in trigger."""
+    gold = FRAME_COLORS[Category.TRIGGER]
+    for x, y in ((11, 11), (12, 11), (11, 12), (12, 12)):
+        c.grid[y][x] = gold
+    if trigger is Trigger.TIMER:
+        c.grid[10][12] = gold
+    elif trigger is Trigger.END:
+        c.grid[12][10] = gold
+
+
 def _draw_modifier(c: _Canvas, b: Block) -> None:
+    if _path_glyph(c, b):
+        return
     if b.copy_protocol:
         _proto_badge(c, b.copy_protocol)
     elif b.split_count:
@@ -598,6 +663,8 @@ def icon_pixels(key: str) -> tuple[tuple[Color | None, ...], ...]:
     c = _Canvas(_main_color(block))
     if block.category is Category.FORM:
         _draw_form(c, block)
+        if block.trigger is not None:
+            _trigger_badge(c, block.trigger)
     elif block.category is Category.MODIFIER:
         _draw_modifier(c, block)
     elif block.category is Category.TRIGGER:

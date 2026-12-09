@@ -177,6 +177,10 @@ FORM_COLORS = {
     "sporenmine": (164, 128, 160),
     "fressgeschwuer": (60, 20, 40),
     "knochenspeer": (236, 226, 204),
+    "knochenraspel": (226, 214, 190),
+    "glutpfeil": (255, 150, 60),
+    "glutlanze": (255, 200, 110),
+    "glutschrot": (255, 120, 40),
     "mikrofunke": (255, 240, 200),
     "knochenbombe": (214, 202, 176),
     "nadelregen": (236, 226, 204),
@@ -675,7 +679,7 @@ def draw_creatures(
     visible: set[int] | None = None,
     sheet_cache: SheetCache | None = None,
 ) -> None:
-    from src.procbody import RIG_LAYOUTS, ProcRig
+    from src.procbody import RIG_LAYOUTS, ProcRig, rig_lift
     from src.sprite_render import blit_frame
     from src.sprites import Animator
 
@@ -708,7 +712,9 @@ def draw_creatures(
                 if rig is None:
                     rig = ProcRig(RIG_LAYOUTS[key])
                 # sheets are anchored at their feet: stand them on the body's bottom
-                feet_x, feet_y = creature.center[0], creature.y + creature.height
+                # (parts hanging lower than the root lift the whole rig, or they sink in)
+                feet_x = creature.center[0]
+                feet_y = creature.y + creature.height - rig_lift(key)
                 for _part_key, wx, wy, sheet_name in rig.world_parts(
                     feet_x, feet_y, flip_x=not facing_right
                 ):
@@ -1101,11 +1107,12 @@ def draw_pickups(
             if int(item.age * 2) % 3 == 0:
                 canvas.fill(PEARL_GLINT, (x - 2, y - 3, 1, 1))
             continue
-        if item.perk is not None:
+        if item.perk is not None:  # the round's bonus: big, ringed and pulsing
             color = PERK_BY_KEY[item.perk].color
-            radius = 4 + math.sin(item.age * 4)
-            pygame.draw.circle(canvas, color, (x, y + bob), radius)
-            pygame.draw.circle(canvas, (255, 240, 230), (x - 1, y - 1 + bob), 1)
+            pulse = math.sin(item.age * 4)
+            pygame.draw.circle(canvas, color, (x, y + bob), round(8 + pulse), 1)
+            pygame.draw.circle(canvas, color, (x, y + bob), round(5 + pulse * 0.5))
+            pygame.draw.circle(canvas, (255, 240, 230), (x - 2, y - 2 + bob), 1)
             continue
         if item.flask is not None:
             draw_flask(canvas, item.flask, x, y + bob)
@@ -1178,6 +1185,53 @@ def draw_exit(
     rim = EXIT_RIM if is_open else EXIT_CLOSED
     pygame.draw.circle(canvas, rim, (x, y), 11 * pulse)
     pygame.draw.circle(canvas, EXIT_COLOR, (x, y), (8 if is_open else 3) * pulse)
+
+
+BORDER_COLORS = ((120, 90, 220), (70, 220, 200))  # the toxic border shimmers violet/teal
+PLATE_COLORS = {"water": (90, 160, 240), "oil": (200, 150, 60)}
+
+
+def draw_pressure_plates(
+    canvas: pygame.Surface, chambers: list, age: float, cam_x: int, cam_y: int
+) -> None:
+    """The plates of the edge-chamber puzzles glow in the colour of the liquid they want."""
+    glow = 0.6 + 0.4 * math.sin(age * 4)
+    for chamber in chambers:
+        if chamber.kind != "raetsel" or chamber.opened:
+            continue
+        x, y, width = chamber.plate
+        base = PLATE_COLORS.get(chamber.need, (236, 196, 72))
+        color = tuple(int(c * glow) for c in base)
+        pygame.draw.line(canvas, color, (x - cam_x, y + 1 - cam_y), (x + width - 1 - cam_x, y + 1 - cam_y))
+
+
+def draw_border_zone(
+    canvas: pygame.Surface,
+    world_width: int,
+    world_height: int,
+    zone: int,
+    age: float,
+    cam_x: int,
+    cam_y: int,
+) -> None:
+    """The toxic border at the left and right world edge: a flickering curtain of stripes,
+    so the way into the parallel worlds reads as a place (plan "Verbesserungen" 2026-12)."""
+    view_w, view_h = canvas.get_size()
+    top, bottom = max(0, -cam_y), min(view_h, world_height - cam_y)
+    if bottom <= top:
+        return
+    for edge in (0, world_width - zone):
+        x0 = edge - cam_x
+        if x0 + zone < 0 or x0 > view_w:
+            continue
+        veil = pygame.Surface((zone, bottom - top), pygame.SRCALPHA)
+        for column in range(zone):
+            inner = column if edge == 0 else zone - 1 - column  # 0 at the world edge
+            flicker = 0.5 + 0.5 * math.sin(age * 9 + column * 0.9 + (age * 3) % 7)
+            alpha = int((150 - inner * 5) * (0.55 + 0.45 * flicker))
+            color = BORDER_COLORS[(column + int(age * 6)) % 2]
+            pygame.draw.line(veil, (*color, max(0, alpha)), (column, 0), (column, bottom - top))
+        canvas.blit(veil, (x0, top))
 
 
 # ------------------------------------------------------------------ status

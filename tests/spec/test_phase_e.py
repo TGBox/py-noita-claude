@@ -16,7 +16,6 @@ BIBLE_STATIONS = {
     "ws_fabrikator": ("Fabrikator", 40, 40),
     "ws_liege": ("Experimentierliege", 48, 24),
     "ws_archiv": ("Archivschrank", 24, 32),
-    "ws_shredder": ("Akten-Schredder", 16, 20),
 }
 
 

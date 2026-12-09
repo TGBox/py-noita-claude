@@ -604,71 +604,64 @@ def _restore_lump(c: _Cells, cells: list[tuple[int, int, int]]) -> None:
 
 
 def _shape_kruemelreich(c: _Cells, rng: random.Random) -> dict[str, Any]:
-    """Above: a kitchen floor of tiles with giant crumbs, sugar and a pea, furnished with
-    a cookie table and chairs, a tiled wall cabinet and the fridge's dark underside to
-    climb on. Below the tiles: the ant colony in the caves."""
+    """Noita-style, horizontal (playtest 2026-12-09: the open kitchen hall made one bomb
+    win the level): a low kitchen strip along the tile floor, walled in by the tiled
+    kitchen wall with a few cupboards to climb into, crossed by things that stand on the
+    floor or hang from above, the fridge's dark crawl space at its end. Holes in the tiles
+    drop into the ant colony in the caves below, which runs on to the anchor point."""
     tile, crumb, sugar = _id("fliese"), _id("kruemel"), _id("zucker")
     fluff, brosel, pea = _id("staubfluse"), _id("brosel"), _id("rock")
     air = {mat.AIR}
     floor = int(c.h * 0.42)
-    c.rect(BORDER, BORDER, c.w - BORDER, floor, mat.AIR)  # the open kitchen
+    top = max(BORDER + 8, floor - KITCHEN_HIGH)
+    spawn = c.keep[0] if c.keep else (BORDER + 60, floor - 20, 14)
+    if spawn[1] - spawn[2] - 12 < top:  # the start always lies inside the kitchen strip
+        top = max(BORDER + 8, spawn[1] - spawn[2] - 12)
+    c.rect(BORDER, BORDER, c.w - BORDER, top, tile)  # the kitchen wall
+    c.rect(BORDER, top, c.w - BORDER, floor, mat.AIR)  # the kitchen strip
+    holes = []
     x = BORDER
-    while x < c.w - BORDER:  # tiles with holes where crumbs fell through
-        span = rng.randint(140, 220)
+    while x < c.w - BORDER:  # tiles; now and then a hole where crumbs fell through
+        span = rng.randint(*TILE_RUN)
         c.rect(x, floor, min(x + span, c.w - BORDER), floor + 6, tile)
-        x += span + rng.randint(22, 30)
+        x += span
+        if x < c.w - BORDER - 40 and abs(x - spawn[0]) > 60:
+            hole = rng.randint(24, 30)
+            holes.append((x, x + hole))
+            x += hole
+    for x0, x1 in holes:  # each hole opens into the caves below (a short shaft at most)
+        for y in range(floor + 6, min(c.h - BORDER, floor + 6 + SHAFT_MAX)):
+            if all(c.air(xx, y) for xx in range(x0, x1)):
+                break
+            c.rect(x0, y, x1, y + 1, mat.AIR)
     fridge_x = int(c.w * 0.62)
-    fy = int(c.h * 0.14)
-    c.rect(fridge_x, fy, c.w - BORDER, fy + 12, tile)  # the fridge's underside ...
-    c.rect(fridge_x, fy + 12, fridge_x + 10, floor - 46, tile)  # ... its kick plate
-    for _ in range(9):  # dust bunnies under the fridge
-        fx = rng.randint(fridge_x + 20, c.w - 20)
-        rx, ry = rng.randint(7, 13), rng.randint(4, 7)
+    crawl = floor - FRIDGE_CRAWL
+    c.rect(fridge_x, top, c.w - BORDER, crawl, tile)  # the fridge: a low crawl space
+    for _ in range(7):  # dust bunnies under the fridge
+        fx = rng.randint(fridge_x + 30, c.w - 30)
+        rx, ry = rng.randint(7, 12), rng.randint(4, 6)
         c.ellipse(fx, floor - ry, rx, ry, fluff, only=air)
-    # wall cabinet on the left: tiled shelves from the floor up to the ceiling
-    shelf_w = rng.randint(110, 140)
-    c.rect(BORDER, BORDER, BORDER + 8, floor, tile, only=air)
-    for y in range(floor - 44, BORDER + 20, -44):
-        c.rect(BORDER, y, BORDER + shelf_w, y + 4, tile, only=air)
-        c.rect(BORDER + 18, y - 10, BORDER + 26, y, sugar, only=air)  # a sugar box
-    # the table: a cookie top on two legs, crumbs and a plate on it, chairs beside
-    tx = rng.randint(int(c.w * 0.22), int(c.w * 0.34))  # leaves room for the teacup
-    top = floor - 112
-    half = rng.randint(100, 130)
-    c.rect(tx - half, top, tx + half, top + 8, crumb, only=air)
-    for leg in (tx - half + 10, tx + half - 18):
-        c.rect(leg, top + 8, leg + 8, floor, crumb, only=air)
-    c.rect(tx - 30, top - 3, tx + 30, top, tile, only=air)  # the plate
-    for side in (-1, 1):
-        sx = tx + side * (half + 34)
-        seat = floor - 54
-        c.rect(sx - 24, seat, sx + 24, seat + 6, crumb, only=air)
-        for leg in (sx - 22, sx + 18):
-            c.rect(leg, seat + 6, leg + 4, floor, crumb, only=air)
-        back = sx + side * 22
-        c.rect(min(back, back + side * 5), seat - 62, max(back, back + side * 5), seat, crumb,
-               only=air)  # fmt: skip
-    _kitchen_clutter(c, rng, floor, fy, tx + half + 60, fridge_x, tile, crumb, fluff)
-    for _ in range(12):  # giant crumbs on the open floor, some piled up
-        cx = rng.randint(30, c.w - 30)
-        rx, ry = rng.randint(14, 36), rng.randint(10, 24)
-        c.ellipse(cx, floor - ry + 3, rx, ry, crumb, only=air)
-        if rng.random() < 0.4:
-            c.ellipse(cx + rng.randint(-10, 10), floor - 2 * ry, rx * 2 // 3, ry * 2 // 3, crumb,
-                      only=air)  # fmt: skip
-    for band in (70, 130, 190, 240):  # crumb ledges: a way up in every height band
-        for _ in range(2):
-            lx = rng.randint(c.w // 6, c.w - 140)
-            ly = floor - band + rng.randint(-10, 10)
-            if ly > fy + 24:
-                c.rect(lx, ly, lx + rng.randint(40, 80), ly + 6, crumb, only=air)
-    for _ in range(24):  # sugar grains
-        sx, size = rng.randint(30, c.w - 30), rng.randint(4, 9)
-        c.rect(sx, floor - size, sx + size, floor, sugar, only=air)
     px = rng.randint(fridge_x + 60, fridge_x + 160)  # the pea rolled under the fridge
-    c.ellipse(px, floor - 24, 24, 24, pea, only=air)
+    c.ellipse(px, floor - 12, 12, 12, pea, only=air)
     cup = _teacup(c, fridge_x - 88, floor, tile, brosel)  # the mid-boss arena (bible 03)
-    caches = []
+    caches = _shelf_route(c, rng, top, spawn[0], fridge_x, crawl, crumb)
+    x = spawn[0] + rng.randint(50, 70)
+    hanging = False
+    table_done = False
+    while x < fridge_x - 190:  # things block the view: from above, then from the floor
+        if hanging:
+            x = _hanging(c, rng, x, top, tile, crumb, fluff)
+        elif not table_done and x > c.w * 0.18:
+            x = _table(c, rng, x, top, floor, crumb, tile)
+            table_done = True
+        else:
+            x = _floor_piece(c, rng, x, top, floor, crumb, sugar)
+        hanging = not hanging
+        x += rng.randint(*OBSTACLE_STEP)
+    _hanging(c, rng, fridge_x - 175, top, tile, crumb, fluff)  # hides the cup until close
+    for _ in range(16):  # sugar grains
+        sx, size = rng.randint(30, c.w - 30), rng.randint(4, 8)
+        c.rect(sx, floor - size, sx + size, floor, sugar, only=air)
     for i in range(6):  # colony chambers, the last one is the queen's
         r = 46 if i == 5 else rng.randint(20, 32)
         cx = rng.randint(80, c.w - 80) if i < 5 else c.w // 2 + rng.randint(-200, 200)
@@ -677,44 +670,105 @@ def _shape_kruemelreich(c: _Cells, rng: random.Random) -> dict[str, Any]:
         c.rect(cx - r, cy + int(r * 0.7) - 4, cx + r, cy + int(r * 0.7) + 1, brosel, only=air)
         if i < 3:  # three of them are store rooms
             caches.append((cx, cy + int(r * 0.7) - 6))
-    return {"floor": floor, "mid_arena": cup, "caches": caches}
+    return {"floor": floor, "mid_arena": cup, "caches": caches, "kitchen": (top, floor)}
 
 
-COUNTER_DROP = 172  # Kruemelreich: the countertop over the start, this far above the floor
-COUNTER_GAP = 30  # the holes in it that lead up to the wall cupboards
+KITCHEN_HIGH = 128  # Kruemelreich: height of the kitchen strip above the tile floor
+TILE_RUN = (240, 380)  # tile runs between two holes down into the colony
+SHAFT_MAX = 90  # a hole digs at most this far down to reach the caves
+FRIDGE_CRAWL = 46  # height of the crawl space under the fridge
+OBSTACLE_STEP = (45, 75)  # gap between two things in the kitchen strip
+OBSTACLE_REACH = 0.62  # share of the strip a hanging or standing piece covers
+SHELF_ABOVE, SHELF_HIGH = 38, 30  # the shelf route: wall between it and the kitchen, height
 
 
-def _kitchen_clutter(
-    c: _Cells, rng: random.Random, floor: int, fridge_top: int, counter_end: int,
-    fridge_x: int, tile: int, crumb: int, fluff: int,
-) -> None:
-    """The start was one wide open hall (playtest 2026-12-09): a countertop with wall
-    cupboards above roofs the left kitchen in, lamps and cobwebs hang into the rest."""
+def _hanging(
+    c: _Cells, rng: random.Random, x: int, top: int, tile: int, crumb: int, fluff: int
+) -> int:
+    """Something hanging down from the wall: a drawer, a dish towel of fluff or a lamp.
+    Returns where it ends."""
     air = {mat.AIR}
-    top = floor - COUNTER_DROP
-    end = min(counter_end, fridge_x - 120)
-    c.rect(BORDER, top, end, top + 8, tile, only=air)
-    c.rect(end - 6, top + 8, end, top + 20, tile, only=air)  # the front lip
-    for _ in range(2):  # holes to climb through
-        gx = rng.randint(BORDER + 150, max(BORDER + 151, end - COUNTER_GAP - 20))
-        c.rect(gx, top, gx + COUNTER_GAP, top + 8, mat.AIR)
-    x = BORDER  # wall cupboards between countertop and ceiling, with room to walk under
-    while x < end - 40:
-        span = rng.randint(70, 120)
-        c.rect(x, BORDER, min(x + span, end), top - 54, tile, only=air)
-        c.rect(x + span // 2 - 1, top - 60, x + span // 2 + 3, top - 54, crumb, only=air)  # knob
-        x += span + rng.randint(40, 70)
-    x = end + rng.randint(40, 70)
-    while x < fridge_x - 30:  # lamps on cords over the open floor
-        cord = rng.randint(50, 110)
-        c.rect(x, BORDER, x + 2, BORDER + cord, tile, only=air)
-        c.ellipse(x + 1, BORDER + cord + 6, rng.randint(12, 18), 7, tile, only=air)
-        x += rng.randint(120, 180)
-    for _ in range(10):  # cobwebs of fluff on the ceiling
-        cx = rng.randint(BORDER + 20, c.w - BORDER - 20)
-        if fridge_x <= cx and fridge_top > BORDER + 20:
-            continue  # the fridge has its own dust
-        c.ellipse(cx, BORDER + 4, rng.randint(10, 22), rng.randint(5, 12), fluff, only=air)
+    reach = int(KITCHEN_HIGH * OBSTACLE_REACH)
+    kind = rng.choice(("drawer", "drawer", "towel", "lamp"))
+    if kind == "drawer":
+        w = rng.randint(40, 70)
+        c.rect(x, top, x + w, top + reach, tile, only=air)
+        c.rect(x + w // 2 - 3, top + reach, x + w // 2 + 3, top + reach + 3, crumb, only=air)
+        return x + w
+    if kind == "towel":
+        w = rng.randint(18, 28)
+        c.rect(x, top, x + w, top + reach, fluff, only=air)
+        return x + w
+    shade = rng.randint(14, 20)
+    c.rect(x + shade, top, x + shade + 2, top + reach - 10, tile, only=air)
+    c.ellipse(x + shade + 1, top + reach - 4, shade, 7, tile, only=air)
+    return x + 2 * shade
+
+
+def _floor_piece(
+    c: _Cells, rng: random.Random, x: int, top: int, floor: int, crumb: int, sugar: int
+) -> int:
+    """Something standing on the tiles: a crumb pile, a sugar cube or a bread crust.
+    Returns where it ends."""
+    air = {mat.AIR}
+    high = int((floor - top) * OBSTACLE_REACH)
+    kind = rng.choice(("pile", "cube", "crust"))
+    if kind == "pile":
+        rx = rng.randint(28, 40)
+        c.ellipse(x + rx, floor, rx, high, crumb, only=air)
+        return x + 2 * rx
+    if kind == "cube":
+        c.rect(x, floor - high + 8, x + high - 8, floor, sugar, only=air)
+        return x + high - 8
+    w = rng.randint(60, 80)  # a crust arch: under it a little cave
+    c.ellipse(x + w // 2, floor, w // 2, high, crumb, only=air)
+    c.ellipse(x + w // 2, floor, w // 2 - 12, high - 14, mat.AIR)
+    return x + w
+
+
+def _table(
+    c: _Cells, rng: random.Random, x: int, top: int, floor: int, crumb: int, tile: int
+) -> int:
+    """The cookie table: walk under it or over it. Returns where it ends."""
+    air = {mat.AIR}
+    half = rng.randint(70, 95)
+    board = floor - int((floor - top) * 0.55)
+    tx = x + half
+    c.rect(tx - half, board, tx + half, board + 8, crumb, only=air)
+    for leg in (tx - half + 8, tx + half - 16):
+        c.rect(leg, board + 8, leg + 8, floor, crumb, only=air)
+    c.rect(tx - 24, board - 3, tx + 24, board, tile, only=air)  # the plate
+    return tx + half
+
+
+def _shelf_route(
+    c: _Cells, rng: random.Random, top: int, spawn_x: int, fridge_x: int, crawl: int, crumb: int
+) -> list[tuple[int, int]]:
+    """A second way along the level inside the kitchen wall: the shelf behind the
+    cupboard doors, reached through gaps from the kitchen and leading down into the space
+    under the fridge; its nooks hold caches (Noita's side routes)."""
+    floor = top - SHELF_ABOVE
+    x0, x1 = BORDER + 30, int(c.w * 0.9)
+    c.rect(x0, floor - SHELF_HIGH, x1, floor, mat.AIR)
+    for x in range(x0 + rng.randint(60, 120), x1 - 40, rng.randint(90, 140)):
+        c.rect(x, floor - 4, x + rng.randint(16, 30), floor, crumb)  # jars and crumbs
+    entries: list[int] = []
+    for _ in range(80):
+        x = rng.randint(x0 + 40, max(x0 + 41, fridge_x - 120))
+        if abs(x - spawn_x) > 50 and all(abs(x - e) > 160 for e in entries):
+            entries.append(x)
+        if len(entries) == 3:
+            break
+    for x in entries:  # gaps up from the kitchen
+        c.rect(x, floor, x + 22, top + 1, mat.AIR)
+    drop = rng.randint(int(c.w * 0.72), x1 - 30)  # down into the crawl space
+    c.rect(drop, floor, drop + 22, crawl + 1, mat.AIR)
+    caches = []
+    for _ in range(3):  # nooks above the shelf with a cache
+        x = rng.randint(x0 + 20, x1 - 60)
+        c.rect(x, floor - SHELF_HIGH - 18, x + 40, floor - SHELF_HIGH, mat.AIR)
+        caches.append((x + 20, floor - 4))
+    return caches
 
 
 CUP_HALF, CUP_HIGH = 62, 58  # Kruemelreich: the teacup's interior half width and height

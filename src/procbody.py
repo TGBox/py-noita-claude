@@ -243,3 +243,12 @@ RIG_LAYOUTS: dict[str, PartLayout] = {
         )
     ),
 }
+
+
+def rig_lift(key: str) -> float:
+    """How far a rig's root sits above the body's feet, so parts hanging lower than the
+    root (and their bob) do not sink into the floor; 0 for creatures without a rig."""
+    layout = RIG_LAYOUTS.get(key)
+    if layout is None:
+        return 0.0
+    return max(0.0, *(part.offset[1] + part.bob_amp for part in layout.parts))

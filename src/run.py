@@ -34,6 +34,13 @@ from src.challenges import QUESTS, Challenge, Quest, quest_for
 from src.chunks import CORPSE_HEIGHT, RIGID, FallingChunks
 from src.depths import DEPTHS, Depth, choose_route, depth_by_key
 from src.economy import boss_gold, creature_gold, mid_boss_gold
+from src.edge_chambers import (
+    PUZZLE_LIQUIDS,
+    EdgeChamber,
+    open_chamber,
+    place_edge_chambers,
+    plate_touched,
+)
 from src.enemies import SPECIES, Creature, EnemyManager, populate, spawn_boss
 from src.events import Event
 from src.flask import ABSORB_RATE, CAPACITY, POUR_RATE, REACH, Droplet, Flask, ThrownFlask
@@ -42,6 +49,7 @@ from src.inventory import Inventory
 from src.klonita import Klonita
 from src.klonita_lines import line_for
 from src.loot import (
+    ALWAYS_CAST_PRICE,
     PICKUP_RANGE,
     Pickup,
     block_price,
@@ -64,6 +72,12 @@ from src.materials import (
     LIQUID,
     POWDER,
     SOLID,
+)
+from src.parallel_worlds import (
+    BORDER_GATE,
+    BORDER_ZONE_WIDTH,
+    TOXIC_BORDER_DPS,
+    carve_border_gates,
 )
 from src.perks import PERK_BY_KEY, PERKS
 from src.player import ENERGY_RECHARGE_AIR, MAX_ENERGY, MAX_HP, Player
@@ -386,8 +400,14 @@ class Run:
         self.ng = 0  # New Game+ loop (0 = first descent)
         self.route = choose_route(self.rng)  # the biome of every stage in this run
         # parallel world: 0 = the main world, positive = east, negative = west (darker);
-        # odd worlds are mirrored
+        # odd worlds are mirrored. Walking out through the left or right world edge leads
+        # into the next one (plan "Verbesserungen" 2026-12, replaces the wobble portal)
         self.parallel = 0
+        self.border_gates: dict[int, tuple[int, int]] = {}
+        self._crossing = False  # enter_depth runs for a border crossing
+        self._visited_worlds: set[int] = set()  # parallel worlds of this place already looted
+        self._shard_left: dict[int, bool] = {}  # a memory shard still lay there when we left
+        self.edge_chambers: list[EdgeChamber] = []  # sealed rooms near the side edges
         self.projectiles.enemy_damage = 1.0
         self.reroll_price = REROLL_PRICE
         self.thrown = []
@@ -672,11 +692,8 @@ class Run:
             key = random_block(self.rng, favoured=self.favoured_blocks, level=level)
             offers.append(Pickup(x, y, block=key, price=block_price(key, level), floating=True))
         x, y = layout.shop[SHOP_BLOCKS]
-        offers.append(
-            Pickup(
-                x, y, wand=generate_wand(self.rng, level), price=wand_price(level), floating=True
-            )
-        )
+        wand = generate_wand(self.rng, level)
+        offers.append(Pickup(x, y, wand=wand, price=wand_price(level, wand), floating=True))
         available = [perk.key for perk in PERKS if perk.key not in self.perks]
         for (x, y), key in zip(layout.altar, self.rng.sample(available, PERK_CHOICES)):
             offers.append(Pickup(x, y, perk=key, floating=True))
@@ -696,6 +713,9 @@ class Run:
 
     def enter_depth(self, index: int) -> None:
         """Generate depth ``index`` and put the player at its entrance (fully healed)."""
+        if not getattr(self, "_crossing", False):  # a new place: its parallel worlds are fresh
+            self._visited_worlds = set()
+            self._shard_left = {}
         self.in_sanctum = False
         self.depth_index = index
         depth = self.depth
@@ -740,6 +760,9 @@ class Run:
             self.level = generate_level(self.world, depth)
         if self.mirror:
             self.level = self._mirror_level(self.level)
+        # tunnels out through the left and right edge: the way into the parallel worlds
+        self.border_gates = carve_border_gates(self.world)
+        self.edge_chambers = self._build_edge_chambers(index)
         scale = self.area_scale
 
         def more(count: int) -> int:  # bigger worlds hold more creatures and loot
@@ -786,6 +809,7 @@ class Run:
             flasks=more(FLASKS_PER_DEPTH), hearts=1, cocoons=more(COCOONS_PER_DEPTH),
         )  # fmt: skip
         self._fill_caches(shaped.get("caches", ()))
+        self._fill_edge_chambers()
         for species, x, y in shaped.get("spawns", ()):  # guards the terrain asked for
             if self.mirror:
                 x = self.world.width - 1 - x - SPECIES[species].width
@@ -990,6 +1014,10 @@ class Run:
             "pickups": [_pickup_data(item) for item in self.pickups],
             "god_mode": self.god_mode,
             "checkpoint": self.checkpoint,  # the last sanctum, if the game ends without saving
+            "border_gates": {str(side): list(at) for side, at in self.border_gates.items()},
+            "visited_worlds": sorted(self._visited_worlds),
+            "shard_left": {str(k): v for k, v in self._shard_left.items()},
+            "edge_chambers": [asdict(chamber) for chamber in self.edge_chambers],
         }  # fmt: skip
         return data
 
@@ -1164,6 +1192,16 @@ class Run:
             creature.alerted = bool(entry.get("alerted", False))
             self.enemies.creatures.append(creature)
         self.pickups = [item for item in map(_pickup_from, live["pickups"]) if item is not None]
+        self.border_gates = {
+            int(side): (int(at[0]), int(at[1]))
+            for side, at in live.get("border_gates", {}).items()
+        }
+        self._visited_worlds = {int(k) for k in live.get("visited_worlds", ())}
+        self._shard_left = {int(k): bool(v) for k, v in live.get("shard_left", {}).items()}
+        self.edge_chambers = [
+            EdgeChamber(**{**entry, "plate": tuple(entry.get("plate", (0, 0, 0)))})
+            for entry in live.get("edge_chambers", ())
+        ]
         self.projectiles.clear()
         self.chunks.clear()
         self.thrown, self.droplets = [], []
@@ -1253,6 +1291,10 @@ class Run:
             px, py = self.player.center  # D28: the dance quest counts jumps on the beat
             self.emit("jump", x=px, y=py, on_beat=bool(self.rule.on_beat))
         self.player.update(self.world, dt, controls.move, controls.jump, controls.levitate)
+        if alive and self._border_crossing(dt):
+            return []
+        if self.edge_chambers:
+            self._check_edge_chambers()
         if self.quest is not None:
             self.quest.tick(dt, self)
         apply_player_rules(
@@ -1568,8 +1610,6 @@ class Run:
             Pickup(x + 30, floor, block=random_block(self.rng, level=index + 3)),
             Pickup(x - 32, floor, pearls=60 * (index + 1) * (1 + abs(self.parallel))),
         ]
-        if index == 0 and not self.ng:  # the way into the next parallel world
-            self.pickups.append(Pickup(x, y - 4, portal=True, floating=True))
         options = [s for s in SPECIES.values() if not s.boss and not s.prop and s.flying]
         spec = self.rng.choice(options)
         guardian = Creature(spec, x - spec.width // 2, y - spec.height // 2 - 6, self.rng)
@@ -1663,28 +1703,118 @@ class Run:
     def _enemy_damage(self) -> float:
         return (1.0 + NG_DAMAGE * self.ng) * (1.0 + (MIRROR_DAMAGE - 1.0) * abs(self.parallel))
 
-    def enter_mirror(self) -> None:
-        """Step through a portal: the run starts over in the next parallel world.
+    def _build_edge_chambers(self, index: int) -> list[EdgeChamber]:
+        """Two or three sealed rooms near the side edges, never in the start zone, never
+        across the border tunnels (plan "Verbesserungen" 2026-12)."""
+        # derived from the world's stream without drawing from it: restored runs build the
+        # same chambers, and nothing generated later changes
+        state = self.world.rng.getstate()[1]
+        rng = random.Random(state[0] * 1009 + state[1] + index * 37 + self.parallel * 7919)
+        keep = [(*self.level.spawn, int(EDGE_START_DISTANCE)), (*self.level.exit, 40)]
+        for x, y in self.border_gates.values():
+            keep.append((x, y - 10, 40))
+        rows = [(y - 40, y + 20) for _x, y in self.border_gates.values()]
+        wet = self.rule.key in ("rule_flooded", "rule_rain") or "abtei" in self.universe_key
+        liquids = (("oil", "Öl"),) if wet else PUZZLE_LIQUIDS  # water would solve it alone
+        return place_edge_chambers(self.world, rng, keep, avoid_rows=rows, liquids=liquids)
 
-        Like Noita, the direction matters: a portal at the east edge leads further east,
-        one at the west edge further west.
-        """
-        east = self.level.vault is None or self.level.vault[0] >= self.world.width // 2
-        if self.parallel == 0:
-            self.parallel = 1 if east else -1
-        else:
-            self.parallel += 1 if self.parallel > 0 else -1
-        self.route = choose_route(self.rng)
+    def _fill_edge_chambers(self) -> None:
+        """What the edge chambers hold: modules, a gold hoard or the puzzle's prize."""
+        level = self.loot_level + MIRROR_LOOT * abs(self.parallel)
+        rank = self.plan.rank if self.multiverse else self.rank
+        for chamber in self.edge_chambers:
+            cx, floor = chamber.centre[0], chamber.floor - 2
+            if chamber.kind == "modulkiste":
+                for dx in (-8, 0, 8):
+                    self.pickups.append(Pickup(cx + dx, floor, block=random_block(self.rng, level=level)))
+            elif chamber.kind == "goldhort":  # piles like the scattered ones, only bigger
+                for dx in (-9, -3, 3, 9):
+                    amount = creature_gold(rank, self.rng, big=True)
+                    self.pickups.append(Pickup(cx + dx, floor, pearls=amount))
+            else:  # the puzzle's prize: a strong wand and a rare module
+                self.pickups.append(Pickup(cx - 6, floor, wand=generate_wand(self.rng, level + 1)))
+                rare = random_block(self.rng, level=level + 2)
+                self.pickups.append(Pickup(cx + 6, floor, block=rare))
+
+    def _check_edge_chambers(self) -> None:
+        for chamber in self.edge_chambers:
+            if plate_touched(self.world, chamber):
+                open_chamber(self.world, chamber)
+                self.messages.append(f"Die Druckplatte gibt nach: {chamber.need_de} war richtig.")
+                self.events.append("perk")
+                self._log("kammer", art=chamber.kind)
+
+    @property
+    def can_cross_border(self) -> bool:
+        """Parallel worlds lie beyond the edges of universes and depths, not elsewhere."""
+        return not (
+            self.in_sanctum or self.in_workshop or self.in_headquarters or self.in_final
+        ) and bool(self.border_gates)
+
+    def _border_crossing(self, dt: float) -> bool:
+        """The toxic border zone hurts; walking through it leads into the next parallel
+        world in that direction, as in Noita. Returns True if the world changed."""
+        if not self.can_cross_border:
+            return False
+        player = self.player
+        width = self.world.width
+        left, right = player.x, player.x + player.width
+        if left < BORDER_ZONE_WIDTH or right > width - BORDER_ZONE_WIDTH:
+            player.hurt(TOXIC_BORDER_DPS * dt, "Toxische Bürokratie-Barriere")
+        if player.dead:
+            return False
+        if left <= BORDER_GATE:
+            self.enter_parallel(-1)
+            return True
+        if right >= width - BORDER_GATE:
+            self.enter_parallel(1)
+            return True
+        return False
+
+    def enter_parallel(self, direction: int) -> None:
+        """Cross the world edge: the same universe (or depth) again, one parallel world
+        further east (+1) or west (-1). Odd worlds are mirrored, every step away from the
+        main world makes it tougher and richer; walking back leads home again."""
+        left = self.parallel
+        self._visited_worlds.add(left)
+        self._shard_left[left] = any(_is_shard(item) for item in self.pickups)
+        self.parallel += 1 if direction > 0 else -1
         self.projectiles.enemy_damage = self._enemy_damage()
-        side = "Ost" if self.parallel > 0 else "West"
-        self.messages.append(
-            f"Parallelwelt {side} {abs(self.parallel)}: "
-            + ("finsterer, " if self.parallel < 0 else "")
-            + ("alles verkehrt, " if self.mirror else "")
-            + "alles stärker, alles reicher."
-        )
+        if self.parallel == 0:
+            self.messages.append("Zurück in der Hauptwelt.")
+        else:
+            side = "Ost" if self.parallel > 0 else "West"
+            self.messages.append(
+                f"Parallelwelt {side} {abs(self.parallel)}: "
+                + ("finsterer, " if self.parallel < 0 else "")
+                + ("alles verkehrt, " if self.mirror else "")
+                + "alles stärker, alles reicher."
+            )
         self.events.append("descend")
-        self.enter_depth(0)
+        self._log("parallelwelt", nummer=self.parallel)
+        self._crossing = True
+        try:
+            if self.multiverse and self.universe is not None and self.universe_key:
+                self.enter_universe(self.universe, boss_slot=self.boss_slot)
+            else:
+                self.enter_depth(self.depth_index)
+        finally:
+            self._crossing = False
+        # no farming: memory shards belong to the main world, and a world you come back
+        # to has been looted already (it is regenerated, its treasures are not)
+        here = self.parallel
+        if here != 0:
+            self.pickups = [item for item in self.pickups if not _is_shard(item)]
+        if here in self._visited_worlds:
+            keep_shard = here == 0 and self._shard_left.get(0, False)
+            self.pickups = [
+                item
+                for item in self.pickups
+                if not _is_loot(item) and (keep_shard or not _is_shard(item))
+            ]
+        # you arrive at the edge you walked towards, seen from the other side
+        x, y = self.border_gates.get(-1 if direction > 0 else 1, self.level.spawn)
+        self.player.place(int(x) - self.player.width // 2, int(y) - self.player.height)
 
     def new_game_plus(self) -> None:
         """After a victory: descend again with everything you carry, against tougher flesh."""
@@ -2337,6 +2467,7 @@ class Run:
         for x in WAND_PEDESTALS:
             wand = generate_wand(self.rng, level)
             price = weapon_price(stage, self.price_factor)
+            price += ALWAYS_CAST_PRICE * len(wand.always_cast)
             self.pickups.append(Pickup(x, y, wand=wand, price=price, floating=True))
         self._roll_experiments()
         top = STATIONS["ws_liege"].rect[1] - 6  # within reach while walking past
@@ -2378,16 +2509,6 @@ class Run:
             self.menu_mode = "archive"
         elif key == "ws_portal":
             self.menu_mode = "portal_select"
-        elif key == "ws_shredder":
-            cost = self.wanted.bribe_cost()
-            if self.gold >= cost and self.wanted.level > 0.0:
-                self.gold -= cost
-                self.add_wanted(-1.0, "Akten geschreddert")
-                self.messages.append(f"Akten geschreddert (-{cost} Gold, -1.0 Fahndungsstufe).")
-            elif self.wanted.level <= 0.0:
-                self.messages.append("Keine Akten vorhanden.")
-            else:
-                self.messages.append("Zu wenig Gold zum Schreddern.")
 
     def buy_trader_offer(
         self, trader_key: str, index: int, *, use_samples: bool = False
@@ -3594,6 +3715,7 @@ def corpse_material() -> int:
 
 
 START_SAFE_RADIUS = 170.0  # no hostile spawns this close to the player's start (as populate)
+EDGE_START_DISTANCE = 200.0  # edge chambers stay out of the start zone
 QUEST_GIVER_RANGE = 32.0  # px: talk to the quest giver from this close
 FORMS_TO_STAMP = 6  # Aktenhalde quest: forms scattered when it is accepted
 BELL_COOLDOWN = 0.4  # seconds between two rings of the abbey bell
@@ -3623,6 +3745,29 @@ NEW_PICKUP_KINDS = frozenset(
 # redesigned together with the user (code and tests of E07-E09/E14 stay in place).
 MINIGAMES_ENABLED = True
 AUTO_PICKUP_KINDS = frozenset({"gold", "sample", "blueprint_shard", "memory_shard", "badge"})
+LOOT_KINDS = frozenset(
+    {"gold", "sample", "blueprint_shard", "badge", "crate", "life_capsule", "heart", "cocoon"}
+)
+
+
+def _is_shard(item: Pickup) -> bool:
+    """Memory shards (and the old Uraugen): the secret of the main world."""
+    return item.eye or item.kind == "memory_shard"
+
+
+def _is_loot(item: Pickup) -> bool:
+    """Treasure that a looted parallel world does not get again."""
+    if item.price or item.portal or item.floating and item.perk is not None:
+        return False
+    return bool(
+        item.wand is not None
+        or item.block is not None
+        or item.flask is not None
+        or item.pearls
+        or item.heart
+        or item.cocoon
+        or item.kind in LOOT_KINDS
+    )
 BLUEPRINT_SHARDS_NEEDED = 3
 MILK_COOLDOWN = 8.0  # seconds before a giver can be milked again
 MILK_DROPS = 4

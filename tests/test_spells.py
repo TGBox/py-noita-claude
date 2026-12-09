@@ -25,7 +25,10 @@ class TestCatalog(unittest.TestCase):
 
     def test_category_fields_are_consistent(self) -> None:
         for block in BLOCKS:
-            self.assertEqual(block.trigger is not None, block.category is Category.TRIGGER)
+            if block.category is Category.TRIGGER:
+                self.assertIsNotNone(block.trigger, block.key)
+            elif block.category is not Category.FORM:  # forms may carry a built-in trigger
+                self.assertIsNone(block.trigger, block.key)
             if block.category is Category.PAYLOAD:
                 # V0e: flask filling and "Lokalkolorit" pick their material per cast
                 dynamic = getattr(block, "from_flask", False) or getattr(

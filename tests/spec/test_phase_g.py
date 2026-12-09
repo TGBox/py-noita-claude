@@ -644,6 +644,7 @@ def test_g26_universes_have_their_signature_terrain() -> None:
     """Each universe is recognisable by what bible 03 promises, not just recoloured caves."""
     from src import materials as mat
     from src.run import Controls, Run
+    from src.universes import features
     from src.universes.catalog import ALL_UNIVERSES
 
     def share(w, keys, x0, y0, x1, y1, step=3) -> float:  # type: ignore[no-untyped-def]
@@ -672,7 +673,12 @@ def test_g26_universes_have_their_signature_terrain() -> None:
             spawn_x, spawn_y = run.level.spawn
             feet = spawn_y + run.player.height
             assert any(w.get(spawn_x + 4, y) != mat.AIR for y in range(feet, feet + 12)), "perch"
-            assert share(w, ("air",), 0, H // 10, W, H // 3) > 0.6, "open kitchen above"
+            # playtest 2026-12-09: no open hall any more, a low kitchen strip under the
+            # tiled wall (with the shelf route inside it)
+            floor = int(H * 0.42)
+            top = floor - features.KITCHEN_HIGH
+            assert share(w, ("air",), 0, top, W, floor) > 0.4, "kitchen strip"
+            assert share(w, ("fliese",), 0, H // 10, W, top - 50) > 0.5, "tiled kitchen wall"
         elif key == "sporenklub":
             assert share(w, ("air",), W // 3, H * 2 // 5, W * 2 // 3, H // 2) > 0.8, "dance floor"
             assert share(w, ("neonsaft",), 0, 0, W, H, 2) > 0.0002, "glowing neon juice"
@@ -830,7 +836,7 @@ def test_g31_kruemelreich_abtei_and_fleischwelt_arenas_and_caches() -> None:
     assert x1 - x0 == 2 * features.CUP_HALF, "the teacup is the arena"
     china = mat.MAT_ID["fliese"]
     assert w.get(x0 - 3, y1 - 30) == china and w.get(x1 + 2, y1 - 30) == china, "cup walls"
-    assert sum(p.kind == "gold" for p in run.pickups) == 3, "store rooms"
+    assert sum(p.kind == "gold" for p in run.pickups) == 6, "store rooms and shelf nooks"
     run.enter_workshop()
 
     run.enter_universe(ALL_UNIVERSES["abtei"])

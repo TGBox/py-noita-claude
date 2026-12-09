@@ -52,7 +52,7 @@
     },
     "latched": {
       "row": 6,
-      "frames": 1,
+      "frames": 2,
       "fps": 8.0,
       "loop": true,
       "next_anim": "idle"

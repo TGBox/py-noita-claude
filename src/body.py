@@ -27,6 +27,23 @@ POISON_DPS = 3.0
 PLAYER_TEAM = "player"
 ENEMY_TEAM = "enemy"
 
+# words in a damage cause that tell its kind (damage numbers are coloured by it)
+DAMAGE_KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("beat", ("im Takt",)),
+    ("fire", ("Feuer", "Glut", "brenn", "Brand", "Flamm")),
+    ("shock", ("Strom", "Blitz", "elektr", "Schock")),
+    ("acid", ("Säure", "Gift", "Galle")),
+    ("explosion", ("Explosion", "Bombe", "Rakete", "Krater")),
+)
+
+
+def damage_kind(cause: str) -> str:
+    """Kind of a hit from its cause text: "fire", "shock", "acid", "explosion", "beat"."""
+    for kind, words in DAMAGE_KINDS:
+        if any(word in cause for word in words):
+            return kind
+    return ""
+
 
 class Body:
     """Axis-aligned box in world cells; position is the top-left corner."""
@@ -79,6 +96,7 @@ class Body:
         self.vy = 0.0
         self.hp = self.max_hp
         self.damage_taken = 0.0
+        self.damage_kind = ""  # what hurt it last: colours the damage numbers
         self.on_ground = False
         self.burning = 0.0
         self.wet = 0.0
@@ -132,6 +150,8 @@ class Body:
             amount -= absorbed
         self.hp = max(0.0, self.hp - amount)
         self.damage_taken += amount  # read and reset by the game for damage numbers
+        if amount > 0:
+            self.damage_kind = damage_kind(cause)
         if amount > 0 and cause:
             self.last_cause = cause  # for the run log: what hurt (or killed) this body
 

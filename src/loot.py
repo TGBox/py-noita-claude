@@ -39,6 +39,26 @@ CATEGORY_WEIGHTS = {
 
 
 KNOWN_BONUS = 2.5  # blocks from the Kodex are this much likelier in the shop
+# "Immer wirkend" (plan "Verbesserungen" 2026-12): chance per wand level, picked from a
+# hand-made list (no nukes, no "Zauber zu ...")
+ALWAYS_CAST_CHANCE: dict[int, float] = {1: 0.0, 2: 0.10, 3: 0.20, 4: 0.20, 5: 0.30, 6: 0.30}
+ALWAYS_CAST_POOL: tuple[str, ...] = (
+    "zielsuche", "brandbeschleuniger", "abprall", "sprengkraft", "beschleunigung",
+    "glutspur", "mikrofunke", "funke_ausloeser", "kurzsucher", "nachbrennen", "spirale",
+)  # fmt: skip
+ALWAYS_CAST_PRICE = 40  # gold per built-in block
+
+
+def roll_always_cast(rng: random.Random, level: int) -> tuple[str, ...]:
+    """Zero, one or (rarely, deep down) two "Immer wirkend" blocks for a new wand."""
+    chance = ALWAYS_CAST_CHANCE.get(max(1, min(6, level)), 0.30)
+    if rng.random() >= chance:
+        return ()
+    pool = [key for key in ALWAYS_CAST_POOL if key in CATALOG and key not in EXCLUDED_BLOCKS]
+    if not pool:
+        return ()
+    count = 2 if level >= 5 and rng.random() < 0.25 else 1
+    return tuple(rng.sample(pool, min(count, len(pool))))
 RARE_DEPTH_BONUS = 0.6  # tier-3 blocks gain this much weight per level beyond the first
 WAND_GROWTH = 0.6  # a found wand's stat budget grows by this share per level
 
@@ -111,6 +131,7 @@ def generate_wand(rng: random.Random, level: int = 1) -> WandSpec:
     # ... and one full round of all of them (expensive protocols are useless otherwise)
     mana_max = max(mana_max, round(sum(CATALOG[key].mana for key in keys)))
     name = f"{rng.choice(ADJECTIVES)} {rng.choice(NOUNS)}"
+    always_cast = roll_always_cast(rng, level)
     return WandSpec(
         name,
         tuple(keys),
@@ -122,6 +143,7 @@ def generate_wand(rng: random.Random, level: int = 1) -> WandSpec:
         casts=casts,
         shuffle=shuffle,
         capacity=capacity,
+        always_cast=always_cast,
     )
 
 
@@ -405,8 +427,9 @@ def block_price(key: str, level: int) -> int:
     return round(BLOCK_PRICES[CATALOG[key].category] * (1 + 0.25 * (level - 1)))
 
 
-def wand_price(level: int) -> int:
-    return 160 + 70 * (level - 1)
+def wand_price(level: int, spec: WandSpec | None = None) -> int:
+    extra = ALWAYS_CAST_PRICE * len(spec.always_cast) if spec is not None else 0
+    return 160 + 70 * (level - 1) + extra
 
 
 def scatter_pearls(

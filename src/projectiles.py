@@ -27,6 +27,17 @@ RING_STEP = 14  # cells the blast wave grows per frame
 RUBBER_MAX_BLAST = 6  # Gummiwelt: sparks with a tiny blast bounce too, bombs do not
 WALL_BOUNCE_DAMPING = 0.85  # bounces from the "Abprall" modifier keep more speed
 PELLET_SPREAD = 0.22  # radians
+ORBIT_SPIN = 7.0  # radians per second a "Kreisbahn" shot turns around its start
+ORBIT_GROWTH = 55.0  # px per second the orbit widens
+SPIRAL_RADIUS = 10.0  # px a "Spirale" shot swings to each side
+SPIRAL_SPIN = 16.0  # radians per second of the corkscrew
+PHASE_PERIOD = 0.3  # seconds of one "Phasenfeld" flicker
+PHASE_OPEN = 0.15  # seconds of each period in which walls do not stop it
+SHORT_HOMING_RANGE = 80.0  # px a "Kurzsucher" looks for creatures
+SHORT_HOMING_TURN = 16.0  # radians per second
+BONE_SHARD_SPREAD = 0.35  # radians between the shards of "Knochenschauer"
+BONE_SHARD_DAMAGE = 4.0
+BONE_SHARD_SPEED = 520.0
 CHAIN_RANGE = 90.0  # px a chain spark can leap
 MINE_ARM_TIME = 0.8  # seconds before a mine reacts
 MINE_RANGE = 16.0  # px
@@ -94,7 +105,21 @@ class Projectile:
     matter_eater: int = 0
     trigger_bounces: int = 0
     contagion_delay: float = 0.0
+    burn_bonus: float = 0.0  # extra share of damage against burning creatures
     is_mini: bool = False
+    on_beat: bool = False  # cast on the beat (Sporenklub): its damage number shows it
+    # plan "Verbesserungen" 2026-12
+    path: str = ""
+    origin: tuple[float, float] = (0.0, 0.0)  # where it was fired (orbit, spiral)
+    heading: tuple[float, float] = (0.0, 0.0)  # launch velocity (spiral)
+    turned: bool = False  # a ping-pong shot has already turned back
+    phasing: bool = False
+    short_homing: bool = False
+    wet_bonus: float = 0.0
+    charged_bonus: float = 0.0
+    bone_shards: int = 0
+    burn_factor: float = 1.0
+    end_pool: bool = False
 
     @property
     def fused(self) -> bool:
@@ -116,8 +141,9 @@ def build(
     material, homing, trigger = mat.opt_id(form.default_material), form.homing, None
     timer = 0.0
     lifetime, bounces = form.lifetime, form.bounces + form.ricochet
-    pierce, ignites = form.pierce, False
-    damage, trail = form.damage, None
+    pierce, ignites = form.pierce, form.ignites
+    damage, trail = form.damage, mat.opt_id(form.trail)
+    burn_bonus = 0.0
     orbit_satellites = 0
     larpa_chaos = False
     larpa_impact = False
@@ -125,7 +151,20 @@ def build(
     matter_eater = 0
     trigger_bounces = 0
     contagion_delay = 0.0
+    path, phasing, short_homing = "", False, False
+    chain = form.chain
+    wet_bonus = charged_bonus = 0.0
+    bone_shards, burn_factor, end_pool = 0, 1.0, False
     for block in shot.modifiers:
+        path = getattr(block, "path", "") or path
+        phasing = phasing or getattr(block, "phasing", False)
+        short_homing = short_homing or getattr(block, "short_homing", False)
+        chain += getattr(block, "chain_bonus", 0)
+        wet_bonus += getattr(block, "wet_bonus", 0.0)
+        charged_bonus += getattr(block, "charged_bonus", 0.0)
+        bone_shards += getattr(block, "bone_shards", 0)
+        burn_factor = max(burn_factor, getattr(block, "burn_factor", 1.0))
+        end_pool = end_pool or getattr(block, "end_pool", False)
         gravity *= block.gravity_factor
         damage += block.damage_bonus
         if block.trail is not None:
@@ -146,12 +185,16 @@ def build(
         matter_eater = max(matter_eater, getattr(block, "matter_eater", 0))
         trigger_bounces = max(trigger_bounces, getattr(block, "trigger_bounces", 0))
         contagion_delay = max(contagion_delay, getattr(block, "contagion_delay", 0.0))
+        burn_bonus += block.burn_bonus
         if block.category is Category.TRIGGER:
             trigger = block.trigger
             timer = block.timer
         key = resolve(block) if resolve is not None else block.material
         if key is not None:
             material = mat.id_of(key)
+    if trigger is None and form.trigger is not None:
+        trigger = form.trigger  # a form with a built-in trigger ("Funke mit Auslöser")
+        timer = form.timer
     damage *= getattr(shot, "damage_scale", 1.0)
     angle += shot.angle_offset
     return Projectile(
@@ -179,7 +222,7 @@ def build(
         teleport=form.teleport,
         mine=form.mine,
         shock=form.shock,
-        chain=form.chain,
+        chain=chain,
         timer=timer or TIMER_DELAY,
         orbit_satellites=orbit_satellites,
         larpa_chaos=larpa_chaos,
@@ -188,6 +231,17 @@ def build(
         matter_eater=matter_eater,
         trigger_bounces=trigger_bounces,
         contagion_delay=contagion_delay,
+        burn_bonus=burn_bonus,
+        path=path,
+        origin=(x, y),
+        heading=(math.cos(angle) * speed, math.sin(angle) * speed),
+        phasing=phasing,
+        short_homing=short_homing,
+        wet_bonus=wet_bonus,
+        charged_bonus=charged_bonus,
+        bone_shards=bone_shards,
+        burn_factor=burn_factor,
+        end_pool=end_pool,
     )
 
 
@@ -238,10 +292,12 @@ class ProjectileSystem:
                     spread += self._rng.uniform(-extra, extra)
                 resolver = self.payload_resolver if team == PLAYER_TEAM else None
                 projectile = build(shot, x, y, angle + spread, team, resolve=resolver)
+                projectile.heading = (projectile.vx, projectile.vy)
                 projectile.gravity *= self.gravity_scale
                 if projectile.blast <= RUBBER_MAX_BLAST:  # real bombs still blow up on walls
                     projectile.bounces += self.bounce_bonus.get(team, 0)
                 projectile.damage *= damage_factor
+                projectile.on_beat = damage_factor > 1.0
                 if pellets > 1:
                     factor = self._rng.uniform(0.8, 1.1)
                     projectile.vx *= factor
@@ -407,12 +463,19 @@ class ProjectileSystem:
                 _steer(p, home, dt, BOOMERANG_TURN_RATE)
         elif p.homing:
             _steer(p, target, dt)
+        if p.short_homing:
+            prey = _nearest_body(bodies, p.team, p.x, p.y, SHORT_HOMING_RANGE)
+            if prey is not None:
+                _steer(p, prey.center, dt, SHORT_HOMING_TURN)
+        if p.path:
+            _follow_path(p, dt)
         if p.larpa_chaos and not p.is_mini:
             p.larpa_timer += dt
             while p.larpa_timer >= LARPA_CHAOS_INTERVAL:
                 p.larpa_timer -= LARPA_CHAOS_INTERVAL
                 self._spawn_mini_copy(p, p.x, p.y, self._rng.uniform(0.0, math.tau))
-        p.vy += p.gravity * dt
+        if p.path not in ("orbit", "spiral"):  # path shots set their own velocity
+            p.vy += p.gravity * dt
         if p.trigger is Trigger.TIMER and not p.released and p.age >= p.timer:
             self._release(p)
         if p.mine and p.age > MINE_ARM_TIME and _body_near(bodies, p.team, p.x, p.y, MINE_RANGE):
@@ -451,6 +514,14 @@ class ProjectileSystem:
             if p.matter_eater > 0 and world.diggable(cell, p.matter_eater):
                 world.dig(int(nx), int(ny), p.matter_eater)
                 cell = world.get(int(nx), int(ny))
+            # open while the field flickers, and never stuck inside a wall it entered
+            phased = p.phasing and (
+                (p.age % PHASE_PERIOD) < PHASE_OPEN
+                or STOPS_PROJECTILE[world.get(int(p.x), int(p.y))]
+            )
+            if phased and 0 < nx < world.width - 1 and 0 < ny < world.height - 1:
+                p.x, p.y = nx, ny  # "Phasenfeld": walls do not stop it right now
+                continue
             if not STOPS_PROJECTILE[cell]:
                 if (
                     p.trail is not None
@@ -496,7 +567,15 @@ class ProjectileSystem:
     ) -> None:
         p.hit_ids.add(id(victim))
         damage = p.damage * (self.player_damage if p.team == PLAYER_TEAM else self.enemy_damage)
+        if p.burn_bonus and getattr(victim, "burning", 0.0) > 0:
+            damage *= 1.0 + p.burn_bonus  # "Brandopfer": burning creatures take more
+        if p.wet_bonus and getattr(victim, "wet", 0.0) > 0:
+            damage *= 1.0 + p.wet_bonus  # "Nasskritisch"
+        if p.charged_bonus and getattr(victim, "charged", 0.0) > 0:
+            damage *= 1.0 + p.charged_bonus  # "Schockkritisch"
         owner = "Eigener Zauber" if p.team == PLAYER_TEAM else "Geschoss"
+        if p.on_beat:
+            owner += " im Takt"
         victim.hurt(damage, f"{owner}: {p.form.name_de}")
         speed = math.hypot(p.vx, p.vy) or 1.0
         victim.bleed(world, p.x, p.y, p.damage, p.vx / speed)
@@ -507,7 +586,9 @@ class ProjectileSystem:
         if p.chain > 0:
             self._chain(p, victim, bodies)
         if p.ignites and victim.wet <= 0 and not victim.fire_immune:
-            victim.burning = BURN_TIME
+            victim.burning = max(victim.burning, BURN_TIME * p.burn_factor)
+        if p.bone_shards and not p.is_mini:
+            self._spawn_bone_shards(p)
         if p.lifesteal and p.team == PLAYER_TEAM:
             self.healing += damage * p.lifesteal
         if p.contagion_delay > 0 and p.children:
@@ -522,6 +603,30 @@ class ProjectileSystem:
                 target_body.sticky = max(target_body.sticky, 5.0)
             elif species in ("orgelaal", "glockenqualle", "glockenwaechter"):
                 target_body.charged = max(target_body.charged, 4.0)
+
+    def _spawn_bone_shards(self, p: Projectile) -> None:
+        """"Knochenschauer": small shards burst on in the shot's direction."""
+        form = CATALOG.get("nadel", p.form)
+        heading = math.atan2(p.vy, p.vx) if (p.vx or p.vy) else 0.0
+        count = p.bone_shards
+        for idx in range(count):
+            if len(self.items) + len(self._pending) >= MAX_PROJECTILES:
+                return
+            angle = heading + (idx - (count - 1) / 2) * BONE_SHARD_SPREAD
+            self._pending.append(
+                Projectile(
+                    form=form,
+                    x=p.x,
+                    y=p.y,
+                    vx=math.cos(angle) * BONE_SHARD_SPEED,
+                    vy=math.sin(angle) * BONE_SHARD_SPEED,
+                    lifetime=0.25,
+                    damage=BONE_SHARD_DAMAGE,
+                    team=p.team,
+                    hit_ids=set(p.hit_ids),
+                    is_mini=True,
+                )
+            )
 
     def _bounce(self, p: Projectile, world: World, nx: float, ny: float) -> None:
         can_bounce = p.bounces > 0
@@ -570,6 +675,9 @@ class ProjectileSystem:
             world.splash(x, y, p.splash, p.material)
         if p.shock:
             world.electrify(x, y, p.shock)
+        if p.end_pool:  # "Glutpfütze": a pool of oil that catches fire
+            world.splash(x, y, 6, mat.id_of("oil"))
+            world.splash(x, y, 3, mat.id_of("fire"))
         if p.released or p.trigger is None:
             return
         if (
@@ -593,6 +701,49 @@ def _body_near(bodies: Sequence[Body], team: str, x: float, y: float, radius: fl
             if math.hypot(cx - x, cy - y) <= radius + max(body.width, body.height) / 2:
                 return True
     return False
+
+
+def _nearest_body(
+    bodies: Sequence[Body], team: str, x: float, y: float, radius: float
+) -> Body | None:
+    best, best_distance = None, radius
+    for body in bodies:
+        if body.team == team or body.dead:
+            continue
+        cx, cy = body.center
+        distance = math.hypot(cx - x, cy - y)
+        if distance < best_distance:
+            best, best_distance = body, distance
+    return best
+
+
+def _follow_path(p: Projectile, dt: float) -> None:
+    """Steer a shot along the flight path of its "Kreisbahn", "Spirale" or "Ping-Pong"."""
+    if p.path == "pingpong":
+        if not p.turned and p.age >= p.lifetime / 2:
+            p.turned = True
+            p.vx, p.vy = -p.vx, -p.vy
+        return
+    ox, oy = p.origin
+    hx, hy = p.heading
+    speed = math.hypot(hx, hy) or 1.0
+    start = math.atan2(hy, hx)
+    if p.path == "orbit":
+        angle = start + ORBIT_SPIN * p.age
+        radius = 12.0 + ORBIT_GROWTH * p.age
+        wanted = (ox + math.cos(angle) * radius, oy + math.sin(angle) * radius)
+    elif p.path == "spiral":
+        side = SPIRAL_RADIUS * math.sin(SPIRAL_SPIN * p.age)
+        ahead = speed * p.age
+        wanted = (
+            ox + math.cos(start) * ahead - math.sin(start) * side,
+            oy + math.sin(start) * ahead + math.cos(start) * side,
+        )
+    else:
+        return
+    step = max(dt, 1e-4)
+    p.vx = (wanted[0] - p.x) / step
+    p.vy = (wanted[1] - p.y) / step
 
 
 def _body_at(bodies: Sequence[Body], team: str, x: float, y: float, skip: set[int]) -> Body | None:

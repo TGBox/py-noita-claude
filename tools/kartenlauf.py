@@ -8,8 +8,14 @@ For every card in docs/plan/phase-*.md (in dependency order) the script
    context files are read-only,
 3. runs ruff and the card's verification command; on red it hands the error output back
    to Aider (up to ``--versuche`` attempts),
-4. on green commits on the card branch and merges it into the run branch (``--no-ff``),
-   on failure resets the card's changes, notes the card and skips cards that depend on it.
+4. on green runs a safety gate over the whole project (ruff on src/tests/tools and the
+   ``--gesamt`` regression command); only then commits on the card branch and merges it
+   into the run branch (``--no-ff``); on failure resets the card's changes, notes the
+   card and skips cards that depend on it.
+
+Safety: every Aider call has a time limit (``--timeout``), every card one over all its
+attempts (``--karten-zeit``); after ``--max-fehler`` failed cards in a row the run stops.
+Each run ends with ``logs/zusammenfassung-<Datum>.md``: done, failed and why.
 
 Progress lives in ``tasks/kartenlauf/stand.json`` (the run resumes where it stopped), the
 report in ``tasks/kartenlauf/bericht.md`` and one log per attempt in
@@ -292,6 +298,43 @@ def verify(card: Card) -> tuple[bool, str]:
     code, out = run(card.verify, timeout=1800)
     outputs.append(out)
     return code == 0, "\n".join(outputs)
+
+
+def full_check(args: argparse.Namespace) -> tuple[bool, str]:
+    """Safety gate before a card is merged: ruff over the whole project and, if set, the
+    regression command, so one green card cannot break the rest of the game."""
+    code, out = run(["uv", "run", "ruff", "check", "src", "tests", "tools"], timeout=600)
+    if code != 0:
+        return False, "Ruff (ganzes Projekt): " + out
+    if args.gesamt:
+        code, out = run(args.gesamt, timeout=args.gesamt_zeit * 60)
+        if code != 0:
+            return False, "Gesamtprüfung: " + out
+    return True, ""
+
+
+def run_summary(results: list[tuple[str, str, int, str, int]], stopped: str) -> Path:
+    """Write logs/zusammenfassung-<date>.md: what this run did, for the morning after."""
+    done = [r for r in results if r[1] == "fertig"]
+    failed = [r for r in results if r[1] != "fertig"]
+    lines = [
+        f"# Kartenlauf {now():%Y-%m-%d %H:%M}",
+        "",
+        f"Gestartet: {len(results)} · fertig: {len(done)} · nicht fertig: {len(failed)}",
+    ]
+    if stopped:
+        lines.append(f"Lauf gestoppt: {stopped}")
+    lines += [
+        "",
+        "| Karte | Ergebnis | Versuche | Minuten | Grund |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for key, status, attempts, note, seconds in results:
+        reason = note.replace("|", "/").replace("\n", " ")[:200]
+        lines.append(f"| `{key}` | {status} | {attempts} | {seconds / 60:.1f} | {reason} |")
+    path = LOG_DIR / f"zusammenfassung-{now():%Y-%m-%d-%H%M}.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
 
 
 def revert_outside(card: Card, before: set[str]) -> list[str]:
@@ -666,7 +709,16 @@ def do_card(card: Card, args: argparse.Namespace) -> tuple[str, int, str]:
         card,
     )
     note = ""
+    card_deadline = time.monotonic() + args.karten_zeit * 60
     for attempt in range(1, args.versuche + 1):
+        if attempt > 1 and time.monotonic() >= card_deadline:
+            reset_card(before)
+            git("checkout", "-q", args.lauf)
+            return (
+                "gescheitert",
+                attempt - 1,
+                f"Kartenzeit ({args.karten_zeit} min) überschritten; {note}",
+            )
         log = LOG_DIR / f"{card.key}-{attempt}.log"
         code = aider(card, message, args, log)
         outside = revert_outside(card, before)
@@ -687,6 +739,9 @@ def do_card(card: Card, args: argparse.Namespace) -> tuple[str, int, str]:
             note = f"Aider-Zeitlimit ({args.timeout} min)"
             continue
         ok, output = verify(card)
+        if ok:  # the card's own test is green: does the rest of the project still hold?
+            ok, gate = full_check(args)
+            output += "\n\n=== Gesamtprüfung ===\n" + (gate or "grün")
         log.write_text(log.read_text(encoding="utf-8") + "\n\n=== Prüfung ===\n" + output, "utf-8")
         if ok:
             git("add", "--", *[t for t in card.targets if (ROOT / t).exists()])
@@ -755,6 +810,19 @@ def main() -> int:
     )
     parser.add_argument("--versuche", type=int, default=3)
     parser.add_argument("--timeout", type=int, default=40, help="Minuten je Aider-Aufruf")
+    parser.add_argument(
+        "--karten-zeit", type=int, default=90,
+        help="Minuten je Karte über alle Versuche; danach gilt sie als gescheitert",
+    )  # fmt: skip
+    parser.add_argument(
+        "--gesamt", default="uv run pytest -q -x -p no:cacheprovider tests --ignore=tests/spec",
+        help="Prüfbefehl vor jedem Merge (leer = nur Ruff über das ganze Projekt)",
+    )  # fmt: skip
+    parser.add_argument("--gesamt-zeit", type=int, default=30, help="Minuten für --gesamt")
+    parser.add_argument(
+        "--max-fehler", type=int, default=4,
+        help="Lauf stoppen nach so vielen gescheiterten Karten in Folge (0 = nie)",
+    )  # fmt: skip
     parser.add_argument("--max", type=int, default=0, help="höchstens so viele Karten")
     parser.add_argument("--bis", default="", help="Uhrzeit HH:MM, danach keine neue Karte")
     parser.add_argument("--nur", default="", help="nur diese Karten, z. B. A01,A02")
@@ -784,6 +852,9 @@ def main() -> int:
 
     keep_awake(True)
     started = 0
+    failures_in_a_row = 0
+    results: list[tuple[str, str, int, str, int]] = []
+    stopped = ""
     try:
         for card in ordered:
             status = state.status(card.key)
@@ -795,6 +866,7 @@ def main() -> int:
                 break
             if deadline and now() >= deadline:
                 print(f"Zeitgrenze {args.bis} erreicht.")
+                stopped = f"Zeitgrenze {args.bis}"
                 break
             blocked = [d for d in card.deps if d in cards and state.status(d) != "fertig"]
             if blocked:
@@ -815,14 +887,27 @@ def main() -> int:
                 "when": f"{now():%Y-%m-%d %H:%M}",
             }
             print(f"    -> {result} nach {attempts} Versuch(en)", flush=True)
+            results.append((card.key, result, attempts, note, state.cards[card.key]["seconds"]))
             if result == "abgebrochen":
                 print(f"Lauf gestoppt: {note}. Die Karte bleibt offen.", flush=True)
+                stopped = f"{card.key} abgebrochen: {note}"
                 del state.cards[card.key]
                 break
+            failures_in_a_row = failures_in_a_row + 1 if result != "fertig" else 0
             state.save()
             write_report(state, ordered)
+            if args.max_fehler and failures_in_a_row >= args.max_fehler:
+                stopped = f"{failures_in_a_row} Karten in Folge gescheitert"
+                print(f"Lauf gestoppt: {stopped}. Bitte den Bericht ansehen.", flush=True)
+                break
+    except KeyboardInterrupt:
+        stopped = "von Hand abgebrochen (Strg+C)"
+        raise
     finally:
         keep_awake(False)
+        if results or stopped:
+            summary = run_summary(results, stopped)
+            print(f"Zusammenfassung: {summary}", flush=True)
         # Skipped cards are re-evaluated on the next start.
         for key in [k for k, v in state.cards.items() if v["status"] == "übersprungen"]:
             del state.cards[key]

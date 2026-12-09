@@ -38,7 +38,9 @@ class WorkshopLayout:
 # Playtest 2026-12-05: the workshop is back to its core, like Noita's Holy Mountain - new
 # wands and spells on pedestals, the round's bonus on the way to the portal, a refill on
 # arrival. Couch, tap, well, workbench, trader stand, the two minigames, TV and statistics
-# wall are gone; the archive waits in a small side room on the left.
+# wall are gone; the archive waits in a small side room on the left. Playtest 2026-12-09:
+# the shredder went too (the wanted level drops on every visit anyway), so only archive
+# and fabricator remain beside shop, bonus and portal.
 SIDE_ROOM_WALL = (124, 10, 132, 170)  # x0, y0, x1, y1: partition with a door below it
 STATIONS: dict[str, Station] = {
     "ws_archiv": Station(
@@ -52,12 +54,6 @@ STATIONS: dict[str, Station] = {
         "Fabrikator",
         (196, 170, 236, 210),
         "[E] Fabrikator benutzen",
-    ),
-    "ws_shredder": Station(
-        "ws_shredder",
-        "Akten-Schredder",
-        (246, 190, 262, 210),
-        "[E] Akten schreddern",
     ),
     "ws_liege": Station(
         "ws_liege",
