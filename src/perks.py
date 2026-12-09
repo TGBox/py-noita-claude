@@ -30,7 +30,7 @@ PERKS: tuple[Perk, ...] = (
     Perk("gaslunge", "Gaslunge", "Giftige Gase und Dämpfe schaden dir nicht.", (164, 128, 160)),
     Perk("schleimlaeufer", "Schleimläufer", "Schleim bremst dich nicht mehr.", (176, 172, 120)),
     Perk("blutsauger", "Blutsauger", "Blut aus der Phiole heilt dich (6 pro Schluck).", (150, 12, 24)),
-    Perk("unerschoepflich", "Unerschöpfliche Drüsen", "Zauber mit Ladungen gehen dir nie mehr aus.", (120, 200, 255)),
+    Perk("unerschoepflich", "Unerschöpfliche Drüsen", "Zauber mit Ladungen gehen dir nie mehr aus – außer Atombomben.", (120, 200, 255)),
     Perk("feilscher", "Feilscher", "Im Laden zahlst du ein Drittel weniger.", (232, 180, 90)),
 )  # fmt: skip
 

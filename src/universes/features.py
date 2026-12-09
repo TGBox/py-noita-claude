@@ -648,6 +648,7 @@ def _shape_kruemelreich(c: _Cells, rng: random.Random) -> dict[str, Any]:
         back = sx + side * 22
         c.rect(min(back, back + side * 5), seat - 62, max(back, back + side * 5), seat, crumb,
                only=air)  # fmt: skip
+    _kitchen_clutter(c, rng, floor, fy, tx + half + 60, fridge_x, tile, crumb, fluff)
     for _ in range(12):  # giant crumbs on the open floor, some piled up
         cx = rng.randint(30, c.w - 30)
         rx, ry = rng.randint(14, 36), rng.randint(10, 24)
@@ -677,6 +678,43 @@ def _shape_kruemelreich(c: _Cells, rng: random.Random) -> dict[str, Any]:
         if i < 3:  # three of them are store rooms
             caches.append((cx, cy + int(r * 0.7) - 6))
     return {"floor": floor, "mid_arena": cup, "caches": caches}
+
+
+COUNTER_DROP = 172  # Kruemelreich: the countertop over the start, this far above the floor
+COUNTER_GAP = 30  # the holes in it that lead up to the wall cupboards
+
+
+def _kitchen_clutter(
+    c: _Cells, rng: random.Random, floor: int, fridge_top: int, counter_end: int,
+    fridge_x: int, tile: int, crumb: int, fluff: int,
+) -> None:
+    """The start was one wide open hall (playtest 2026-12-09): a countertop with wall
+    cupboards above roofs the left kitchen in, lamps and cobwebs hang into the rest."""
+    air = {mat.AIR}
+    top = floor - COUNTER_DROP
+    end = min(counter_end, fridge_x - 120)
+    c.rect(BORDER, top, end, top + 8, tile, only=air)
+    c.rect(end - 6, top + 8, end, top + 20, tile, only=air)  # the front lip
+    for _ in range(2):  # holes to climb through
+        gx = rng.randint(BORDER + 150, max(BORDER + 151, end - COUNTER_GAP - 20))
+        c.rect(gx, top, gx + COUNTER_GAP, top + 8, mat.AIR)
+    x = BORDER  # wall cupboards between countertop and ceiling, with room to walk under
+    while x < end - 40:
+        span = rng.randint(70, 120)
+        c.rect(x, BORDER, min(x + span, end), top - 54, tile, only=air)
+        c.rect(x + span // 2 - 1, top - 60, x + span // 2 + 3, top - 54, crumb, only=air)  # knob
+        x += span + rng.randint(40, 70)
+    x = end + rng.randint(40, 70)
+    while x < fridge_x - 30:  # lamps on cords over the open floor
+        cord = rng.randint(50, 110)
+        c.rect(x, BORDER, x + 2, BORDER + cord, tile, only=air)
+        c.ellipse(x + 1, BORDER + cord + 6, rng.randint(12, 18), 7, tile, only=air)
+        x += rng.randint(120, 180)
+    for _ in range(10):  # cobwebs of fluff on the ceiling
+        cx = rng.randint(BORDER + 20, c.w - BORDER - 20)
+        if fridge_x <= cx and fridge_top > BORDER + 20:
+            continue  # the fridge has its own dust
+        c.ellipse(cx, BORDER + 4, rng.randint(10, 22), rng.randint(5, 12), fluff, only=air)
 
 
 CUP_HALF, CUP_HIGH = 62, 58  # Kruemelreich: the teacup's interior half width and height
@@ -1199,6 +1237,11 @@ def flood(world: Any, key: str, rng: random.Random, keep: Keep, state: dict[str,
         _pools(c, rng, state.get("floor", c.h // 2), c.h, _id("honig"), 4, (4, 7))
     elif key == "sporenklub":
         juice = _id("neonsaft")
+        # the organism's own pools are neon juice here (only matter carried in stays itself)
+        table = bytearray(range(256))
+        for own in ("blood", "mucus", "acid"):
+            table[_id(own)] = juice
+        c.g[:] = c.g.translate(table)
         for x, y in state.get("cups", []):
             c.rect(x - 3, y - 4, x + 4, y + 1, juice, only={mat.AIR})
         _pools(c, rng, c.h * 2 // 3, c.h, juice, 4, (3, 5))

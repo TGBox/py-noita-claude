@@ -324,21 +324,21 @@ HARZSPUCKER = CreatureSpec(
 
 TUERSTEHERPILZ = CreatureSpec(
     "tuersteherpilz", "Türsteherpilz", width=18, height=24, hp=80, flying=False, speed=0, sight=300,
-    melee_damage=15, melee_cooldown=1.2, stationary=True, stance="neutral", faction="pilze",
+    melee_damage=15, melee_cooldown=1.2, stationary=True, stance="neutral", faction="pilze", gore="neonsaft",
     abilities=(Ability("stationary"), Ability("shield", "front"), Ability("melee")),
     windup_time=0.6, recover_time=0.2, drops_sample="probe_leuchtspore", sample_chance=0.35, pearls=15,
 )  # fmt: skip
 
 SPORENSCHNORRER = CreatureSpec(
     "sporenschnorrer", "Sporenschnorrer", width=10, height=14, hp=18, flying=False, speed=110, sight=400,
-    stance="hostile", faction="pilze",
+    stance="hostile", faction="pilze", gore="neonsaft",
     abilities=(Ability("steal", "flask"), Ability("flee"), Ability("split", "spore")),
     windup_time=0.4, recover_time=0.2, drops_sample="probe_plattennadel", sample_chance=0.35, pearls=8,
 )  # fmt: skip
 
 SPORENWERFER = CreatureSpec(
     "sporenwerfer", "Sporenwerfer", width=14, height=18, hp=32, flying=False, speed=35, sight=380,
-    patterns=(), ranged_cooldown=2.0, ranged_range=320, stance="hostile", faction="pilze",
+    patterns=(), ranged_cooldown=2.0, ranged_range=320, stance="hostile", faction="pilze", gore="neonsaft",
     abilities=(Ability("ranged", "spore"), Ability("aura", "poison", 36.0)),
     windup_time=0.45, recover_time=0.2, weak_material="fire", drops_sample="probe_leuchtspore",
     sample_chance=0.35, pearls=10,
@@ -346,7 +346,7 @@ SPORENWERFER = CreatureSpec(
 
 LEUCHTMOTTE = CreatureSpec(
     "leuchtmotte", "Leuchtmotte", width=12, height=12, hp=16, flying=True, speed=60, sight=360,
-    stance="passive", faction="pilze",
+    stance="passive", faction="pilze", gore="neonsaft",
     abilities=(Ability("flee"), Ability("aura", "heal_allies", 44.0)),
     windup_time=0.25, recover_time=0.2, drops_sample="probe_plattennadel", sample_chance=0.35, pearls=6,
 )  # fmt: skip
@@ -435,7 +435,7 @@ HARZGENERAL = CreatureSpec(
 
 SPORENHERZ = CreatureSpec(
     "sporenherz", "Sporenherz", width=26, height=26, hp=170, flying=True, speed=20, sight=450,
-    stance="hostile", faction="pilze", is_mid_boss=True, sample_chance=1.0,
+    stance="hostile", faction="pilze", gore="neonsaft", is_mid_boss=True, sample_chance=1.0,
     abilities=(Ability("summon", "sporenwerfer", 2.0), Ability("aura", "poison", 48.0)),
     windup_time=0.5, recover_time=0.2, drops_sample="probe_plattennadel", pearls=28,
 )  # fmt: skip
@@ -486,7 +486,7 @@ AMEISENKOENIGIN = CreatureSpec(
 
 DJ_MYZEL = CreatureSpec(
     "dj_myzel", "DJ Myzel", width=32, height=32, hp=390, flying=True, speed=45, sight=500,
-    stance="hostile", faction="pilze", is_boss=True, boss=True, sample_chance=1.0,
+    stance="hostile", faction="pilze", gore="neonsaft", is_boss=True, boss=True, sample_chance=1.0,
     abilities=(Ability("aura", "beat_pulse", 70.0), Ability("summon", "sporenblase", 3.0)),
     windup_time=0.4, recover_time=0.2, drops_sample="probe_kern", pearls=80,
 )  # fmt: skip
@@ -706,6 +706,22 @@ MEMORY = 3.0  # seconds a creature keeps hunting the last place it saw the playe
 
 class Creature(Body):
     team = ENEMY_TEAM
+
+    def shot_contains(self, px: float, py: float) -> bool:
+        """The body or the drawn sprite: its sheet stands on the body's feet (see
+        rendering.draw_creatures), and a shot through the drawing should hit."""
+        if self.contains(px, py):
+            return True
+        from src.sprite_render import visual_box
+
+        box = visual_box(self.spec.key)
+        if box is None:
+            return False
+        left, top, right, bottom = box
+        if self.facing < 0:  # the sheet is drawn mirrored
+            left, right = -right, -left
+        cx, feet = self.x + self.width / 2, self.y + self.height
+        return cx + left <= px < cx + right and feet + top <= py < feet + bottom
 
     def __init__(self, spec: CreatureSpec, x: int, y: int, rng: random.Random) -> None:
         super().__init__(x, y, spec.width, spec.height, spec.hp)

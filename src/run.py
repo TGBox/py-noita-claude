@@ -723,6 +723,7 @@ class Run:
             universe_features.reach_air(
                 self.world, self.universe.key, rng, keep + self._level_keep(), shaped
             )
+            self._ensure_universe_paths()  # the Abtei's diving bells can block a passage
             universe_features.flood(
                 self.world, self.universe.key, rng, keep + self._level_keep(), shaped
             )

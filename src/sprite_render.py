@@ -146,3 +146,49 @@ def glow_points(
         points.append((wx, wy, glow_point.color, glow_point.radius))
 
     return points
+
+
+# Folders a creature's sheet can live in (same order as the renderer looks them up).
+BODY_SHEET_CATEGORIES = ("kreaturen", "bosse", "charaktere", "umgebung")
+_VISUAL_BOXES: dict[str, tuple[int, int, int, int] | None] = {}
+
+
+def visual_box(name: str, root: Path = ASSET_ROOT) -> tuple[int, int, int, int] | None:
+    """Opaque extent (left, top, right, bottom) of a creature's idle frames relative to
+    the sheet anchor (its feet), right-facing; None without a sheet.
+
+    Shots test against it as well as against the body, so whatever is drawn can be hit
+    (playtest 2026-12-09: shots flew through the drawn sprite).
+    """
+    if name in _VISUAL_BOXES:
+        return _VISUAL_BOXES[name]
+    box = None
+    for category in BODY_SHEET_CATEGORIES:
+        json_path, png_path = root / category / f"{name}.json", root / category / f"{name}.png"
+        if not (json_path.is_file() and png_path.is_file()):
+            continue
+        try:
+            from .sprites import load_sheet_meta
+
+            meta = load_sheet_meta(json_path)
+            sheet = pygame.image.load(str(png_path))
+            fw, fh = meta.frame_size
+            idle = meta.anims.get("idle")
+            row, frames = (idle.row, idle.frames) if idle is not None else (0, 1)
+            rects = [
+                sheet.subsurface((f * fw, row * fh, fw, fh)).get_bounding_rect()
+                for f in range(frames)
+                if (f + 1) * fw <= sheet.get_width() and (row + 1) * fh <= sheet.get_height()
+            ]
+            rects = [r for r in rects if r.width and r.height]
+            if rects:
+                ax, ay = meta.anchor
+                box = (
+                    min(r.left for r in rects) - ax, min(r.top for r in rects) - ay,
+                    max(r.right for r in rects) - ax, max(r.bottom for r in rects) - ay,
+                )  # fmt: skip
+        except (OSError, ValueError, KeyError, pygame.error, json.JSONDecodeError):
+            box = None
+        break
+    _VISUAL_BOXES[name] = box
+    return box

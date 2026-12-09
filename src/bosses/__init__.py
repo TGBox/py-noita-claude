@@ -110,6 +110,7 @@ ARENA_HAZARDS: tuple[str, ...] = (
     "bass_drop",
     "spore_cloud",
 )
+WAX_DROP_HEIGHT = 120  # sealing wax drips from at most this far above Cloita
 # seconds between two pulses of a hazard
 HAZARD_INTERVAL: dict[str, float] = {
     "acid_rain": 0.12, "magma_veins": 0.9, "sealing_wax": 1.6, "closing_walls": 0.6,
@@ -164,7 +165,13 @@ def apply_arena_hazard(hazard: str, dt: float, boss: Creature, run: Run) -> None
         wax = material("siegellack")
         px, py = (int(v) for v in player.center)
         if wax is not None:
-            world.splash(px + rng.randint(-30, 30), max(y0 + 2, py - 40), 3, wax)
+            # it drips from the ceiling instead of appearing in mid-air: blobs popping up
+            # around Cloita read as a blood bug (playtest 2026-12-09)
+            x, y = px + rng.randint(-30, 30), py - 8
+            top = max(y0 + 2, py - WAX_DROP_HEIGHT)
+            while y > top and world.get(x, y - 1) == mat.AIR:
+                y -= 1
+            world.splash(x, y + 2, 2, wax)
     elif hazard == "closing_walls":
         board = material("aktendeckel")
         step = state.get("walls", 0)
