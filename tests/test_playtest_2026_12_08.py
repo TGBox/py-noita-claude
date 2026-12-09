@@ -4,18 +4,6 @@ from __future__ import annotations
 
 import random
 
-import pytest
-
-
-@pytest.fixture(autouse=True)
-def _default_materials():
-    yield
-    from src import materials as mat
-    from src.loot import set_excluded_blocks
-
-    mat.activate(mat.DEFAULT_SET)
-    set_excluded_blocks(())
-
 
 def test_every_universe_sample_can_be_picked_up() -> None:
     from src.inventory import Inventory

@@ -4,17 +4,6 @@ from __future__ import annotations
 
 import math
 
-import pytest
-
-
-@pytest.fixture(autouse=True)
-def _default_materials():
-    """Entering a universe activates its material set: give later tests the default back."""
-    yield
-    from src import materials as mat
-
-    mat.activate(mat.DEFAULT_SET)
-
 
 def test_echo_waits_in_the_open_not_in_the_secret_room(monkeypatch) -> None:
     import src.run as run_module

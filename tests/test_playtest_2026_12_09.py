@@ -2,19 +2,7 @@
 
 import random
 
-import pytest
-
 import src.materials as mat
-
-
-@pytest.fixture(autouse=True)
-def _default_materials():
-    """Entering a universe activates its material set: give later tests the default back."""
-    yield
-    from src.loot import set_excluded_blocks
-
-    mat.activate(mat.DEFAULT_SET)
-    set_excluded_blocks(())
 
 
 def test_carried_blood_stays_blood_in_the_spore_club() -> None:

@@ -1,11 +1,18 @@
 # Changelog
 
+## SemVer v2.0.4
+
+- 2026-12-09 (0107c83): fix: add preventive regressiontest fix for future mishaps
+
 ## SemVer v2.0.3
 
-- 2026-12-09 (aa07f27): fix: fix regressiontest that failed the github action
+- 2026-12-09 (4f11d70): Merge pull request #26 from TGBox/stage-fixes
+- 2026-12-09 (b8d3b75): Merge pull request #25 from TGBox/master
+- 2026-12-09 (0d4ef32): fix: fix regressiontest that failed the github action
 
 ## SemVer v2.0.2
 
+- 2026-12-09 (87d8337): Merge pull request #24 from TGBox/stage-fixes
 - 2026-12-09 (d266f25): fix: fix level designs
 
 ## SemVer v2.0.0
