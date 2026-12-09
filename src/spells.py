@@ -43,6 +43,9 @@ class Block:
     mana: float
     cast_delay: float = 0.0  # seconds added to the wand's cast delay
     uses: int = 0  # >0: charges per visit to a sanctum (0 = unlimited)
+    # charges never become endless (perk, endless core): like Noita's nukes, so one bomb
+    # does not carry a whole open level (playtest 2026-12-09)
+    always_limited: bool = False
     rarity: float = 1.0  # weight when loot and shops pick blocks
     rarity_tier: int = 1  # tier 1..3 for fabricator and trader pricing (Contract V0b)
     timer: float = 0.0  # Zeit-Nerv: seconds until release (0 = the usual TIMER_DELAY)
@@ -535,12 +538,14 @@ NOITA_BLOCKS: tuple[Block, ...] = (
         "in Brand. Lauf.",
         damage=150, speed=260, gravity=140, lifetime=4.0, blast=110, splash=12,
         default_material="fire",
+        always_limited=True,
     ),
     Block(
         "giga_atombombe", "Giga-Atombombe (L1)", Category.FORM, mana=400, cast_delay=2.0, uses=1,
         description_de="Wie die Atombombe, nur mit Absicht. Ein einziger Schuss.",
         damage=300, speed=160, gravity=120, lifetime=6.0, blast=170, splash=20,
         default_material="fire", rarity=0.08,
+        always_limited=True,
     ),
     Block(
         "feuerbolzen", "Feuerbolzen (L25)", Category.FORM, mana=50, cast_delay=0.4, uses=25,
@@ -617,6 +622,7 @@ NOITA_BLOCKS: tuple[Block, ...] = (
         uses=1,
         description_de="Alle deine fliegenden Geschosse werden zu Atombomben. Wirklich alle.",
         convert="atombombe", rarity=0.15,
+        always_limited=True,
     ),
 )  # fmt: skip
 from src.weapon_parts_expansion import EXPANSION_BLOCK_KEYS, build_expansion_blocks

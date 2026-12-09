@@ -142,15 +142,22 @@ class TestDeck(unittest.TestCase):
         self.assertEqual(len(w.cast()), 3)  # one charge, three bombs
         w.cooldown = w.recharge_left = 0.0
         self.assertEqual(w.cast(), [])
-        w = wand("unerschoepflich", "atombombe", mana_max=2000, mana_regen=0, cast_delay=0, recharge=0)
-        for _ in range(3):
+        w = wand("unerschoepflich", "schwarzes_loch", mana_max=2000, mana_regen=0, cast_delay=0, recharge=0)
+        for _ in range(5):
             self.assertEqual(len(w.cast()), 1)
             w.cooldown = w.recharge_left = 0.0
-        w = wand("atombombe", mana_max=2000, mana_regen=0, cast_delay=0, recharge=0)
+        w = wand("schwarzes_loch", mana_max=2000, mana_regen=0, cast_delay=0, recharge=0)
         w.unlimited = True  # the perk
-        for _ in range(3):
+        for _ in range(5):
             self.assertEqual(len(w.cast()), 1)
             w.cooldown = w.recharge_left = 0.0
+        # nukes stay limited like in Noita (playtest 2026-12-09)
+        for core in ((), ("unerschoepflich",)):
+            w = wand(*core, "atombombe", mana_max=2000, mana_regen=0, cast_delay=0, recharge=0)
+            w.unlimited = True
+            self.assertEqual(len(w.cast()), 1)
+            w.cooldown = w.recharge_left = 0.0
+            self.assertEqual(w.cast(), [])
         # the generated families are gone (playtest 2026-12-05)
         self.assertNotIn("knochengeschoss", CATALOG)
         self.assertNotIn("glutbombe", CATALOG)

@@ -1,11 +1,12 @@
 # Changelog
 
-## SemVer v2.0.1
+## SemVer v2.0.2
 
-- 2026-12-09 (4a4eca9): fix: fix merge conflicts after pulling new master branch state
+- 2026-12-09 (f44b4f0): fix: fix level designs
 
 ## SemVer v2.0.0
 
+- 2026-12-09 (57c9ec2): fix: fix merge conflicts after pulling new master branch state
 - 2026-12-08 (4c88abd): Merge pull request #23 from TGBox/ollama-card-run
 - 2026-12-08 (16f938e): fix(playtest): Urauge im Fels, Ton, Schwarze Liste im Rucksack, Endkampf
 - 2026-12-08 (17e1cca): fix(playtest): Proben, Zauberfilter, Controller-Menues, Gold-Exploit

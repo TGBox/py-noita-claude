@@ -121,6 +121,10 @@ class Body:
     def contains(self, px: float, py: float) -> bool:
         return self.x <= px < self.x + self.width and self.y <= py < self.y + self.height
 
+    def shot_contains(self, px: float, py: float) -> bool:
+        """Whether a projectile at (px, py) hits this body (creatures add their sprite)."""
+        return self.contains(px, py)
+
     def hurt(self, amount: float, cause: str = "") -> None:
         if amount > 0 and self.shield_hp > 0:
             absorbed = min(self.shield_hp, amount)

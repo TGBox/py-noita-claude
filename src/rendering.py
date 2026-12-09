@@ -707,8 +707,10 @@ def draw_creatures(
                 rig = getattr(creature, "rig", None)
                 if rig is None:
                     rig = ProcRig(RIG_LAYOUTS[key])
+                # sheets are anchored at their feet: stand them on the body's bottom
+                feet_x, feet_y = creature.center[0], creature.y + creature.height
                 for _part_key, wx, wy, sheet_name in rig.world_parts(
-                    creature.x, creature.y, flip_x=not facing_right
+                    feet_x, feet_y, flip_x=not facing_right
                 ):
                     category = _rig_category(sheet_cache, sheet_name)
                     sheet, meta = sheet_cache.get(category, sheet_name)
@@ -736,7 +738,7 @@ def draw_creatures(
                     meta,
                     anim,
                     creature.center[0],
-                    creature.center[1],
+                    creature.y + creature.height,  # the sheet's anchor is its feet
                     cam_x,
                     cam_y,
                     flip_x=not facing_right,

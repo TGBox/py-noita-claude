@@ -446,7 +446,7 @@ _FILES = (  # Aktenhalde
         "Siegellack",
         LIQUID,
         38,
-        (176, 32, 42),
+        (222, 84, 36),  # lacquer orange-red: the deep red looked like blood
         fluidity=1,
         mobility=0.3,
         grain=10,
@@ -1281,6 +1281,9 @@ SPORENKLUB = MaterialSet(
         "leuchtsporen",
         "neonsaft",
         "nebel",
+        "blood",
+        "mucus",
+        "acid",
     ),
 )
 
@@ -1407,6 +1410,12 @@ def _init_set_reactions() -> None:
             "leuchtsporen",
             "neonsaft",
             "nebel",
+            # carried in (flasks, wounds, spells) they stay themselves: a blood flask
+            # glowed like neon juice here (playtest 2026-12-09); the generator turns the
+            # organism's own pools into neon juice (features.flood)
+            "blood",
+            "mucus",
+            "acid",
         ),
         aliases=(
             ("flesh", "pilzfleisch"),
@@ -1417,10 +1426,7 @@ def _init_set_reactions() -> None:
             ("spent", "pilzhut"),
             ("crust", "pilzhut"),
             ("bone_dust", "leuchtsporen"),
-            ("blood", "neonsaft"),
-            ("pus", "neonsaft"),
-            ("acid", "neonsaft"),
-            ("mucus", "neonsaft"),
+            ("pus", "mucus"),
             ("spores", "nebel"),
             ("fume", "nebel"),
         ),

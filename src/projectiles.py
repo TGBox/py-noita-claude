@@ -597,7 +597,7 @@ def _body_near(bodies: Sequence[Body], team: str, x: float, y: float, radius: fl
 
 def _body_at(bodies: Sequence[Body], team: str, x: float, y: float, skip: set[int]) -> Body | None:
     for body in bodies:
-        if body.team != team and not body.dead and id(body) not in skip and body.contains(x, y):
+        if body.team != team and not body.dead and id(body) not in skip and body.shot_contains(x, y):
             return body
     return None
 

@@ -133,8 +133,8 @@ class _Draw:
             self.draw_count += 1
             if self.mana + block.mana > self.available:
                 continue
-            if block.uses and not self.unlimited:
-                if self.free_charge and block.category is Category.FORM:
+            if block.uses and (block.always_limited or not self.unlimited):
+                if self.free_charge and block.category is Category.FORM and not block.always_limited:
                     self.free_charge = False  # paid for by the endless core
                 elif self.charges[position] <= 0:
                     continue  # used up until the next sanctum
