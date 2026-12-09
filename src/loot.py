@@ -20,8 +20,14 @@ ITEM_DRAG = 0.8  # per second in the air
 ITEM_FRICTION = 0.6  # sideways speed kept per touch of the ground
 PICKUP_RANGE = 26.0  # px between player centre and item (generous, like Noita)
 
-ADJECTIVES = ("Pulsierende", "Eitrige", "Vernarbte", "Zuckende", "Blasse", "Schwärende", "Hohle")
-NOUNS = ("Drüse", "Ranke", "Klaue", "Zyste", "Wucherung", "Sehne", "Rippe")
+ADJECTIVES = (
+    "Geliehene", "Verbotene", "Wackelige", "Notdürftige", "Selbstgebaute", "Überladene",
+    "Verfluchte", "Rostige", "Klebrige", "Leise", "Beleidigte", "Experimentelle",
+)  # fmt: skip
+NOUNS = (
+    "Kanone", "Strahlenpistole", "Spritze", "Pumpe", "Schleuder", "Röhre", "Puste",
+    "Knarre", "Apparatur", "Zwille", "Heizdecke", "Gießkanne",
+)  # fmt: skip
 
 # How often each category shows up as loose loot / inside generated wands.
 CATEGORY_WEIGHTS = {
@@ -33,15 +39,40 @@ CATEGORY_WEIGHTS = {
 
 
 KNOWN_BONUS = 2.5  # blocks from the Kodex are this much likelier in the shop
+RARE_DEPTH_BONUS = 0.6  # tier-3 blocks gain this much weight per level beyond the first
+WAND_GROWTH = 0.6  # a found wand's stat budget grows by this share per level
+
+
+# Blocks loot and shops must not offer: the player's black list and what the player has
+# thrown away this run (playtest 2026-12). Set by the run (see Run.sync_excluded_blocks).
+EXCLUDED_BLOCKS: frozenset[str] = frozenset()
+
+
+def set_excluded_blocks(keys: Collection[str]) -> None:
+    global EXCLUDED_BLOCKS
+    EXCLUDED_BLOCKS = frozenset(keys)
 
 
 def random_block(
-    rng: random.Random, category: Category | None = None, favoured: Collection[str] = ()
+    rng: random.Random,
+    category: Category | None = None,
+    favoured: Collection[str] = (),
+    level: int = 1,
 ) -> str:
-    """Pick a block key, weighted by category; ``favoured`` blocks come up more often."""
-    pool = [b for b in BLOCKS if category is None or b.category is category]
+    """Pick a block key, weighted by category; ``favoured`` blocks come up more often.
+
+    Rare (tier 3) blocks get likelier the deeper the ``level``. Excluded blocks
+    (``EXCLUDED_BLOCKS``) only come up if nothing else of the category is left.
+    """
+    pool = [b for b in BLOCKS if (category is None or b.category is category) and not b.retired]
+    allowed = [b for b in pool if b.key not in EXCLUDED_BLOCKS]
+    pool = allowed or pool
+    rare_factor = 1 + RARE_DEPTH_BONUS * (max(1, level) - 1)
     weights = [
-        CATEGORY_WEIGHTS[b.category] * b.rarity * (KNOWN_BONUS if b.key in favoured else 1.0)
+        CATEGORY_WEIGHTS[b.category]
+        * b.rarity
+        * (KNOWN_BONUS if b.key in favoured else 1.0)
+        * (rare_factor if b.rarity_tier == 3 else 1.0)
         for b in pool
     ]
     return rng.choices(pool, weights)[0].key
@@ -54,23 +85,31 @@ def generate_wand(rng: random.Random, level: int = 1) -> WandSpec:
     recharge are paid for with less mana or a slower cast.
     """
     level = max(1, level)
-    capacity = min(12, rng.randint(2, 4) + rng.randint(0, level))
-    casts = 2 if rng.random() < 0.12 + 0.05 * level else 1
+    # Noita's wands grow a lot from tier to tier; ours did by 35 % per level, which nobody
+    # noticed (playtest 2026-12-05). Now a level-6 wand has about four times the mana.
+    capacity = min(16, rng.randint(2, 4) + rng.randint(level // 2, level + 1))
+    casts = 2 if rng.random() < 0.10 + 0.07 * level else 1
+    if level >= 5 and rng.random() < 0.15 * (level - 4):
+        casts = 3
     shuffle = rng.random() < max(0.15, 0.65 - 0.1 * level)
-    budget = 1.0 + 0.35 * (level - 1)
+    budget = 1.0 + WAND_GROWTH * (level - 1)
     roll = rng.random()  # where the budget goes: mana vs. speed
-    mana_max = round((80 + 120 * roll) * budget)
-    mana_regen = round((25 + 45 * rng.random()) * budget)
+    mana_max = round((100 + 150 * roll) * budget)
+    mana_regen = round((30 + 50 * rng.random()) * budget)
     cast_delay = round(max(0.03, (0.35 - 0.25 * (1 - roll)) / budget + rng.uniform(-0.05, 0.05)), 2)
-    recharge = round(max(0.1, rng.uniform(0.3, 1.2) / budget + 0.08 * capacity), 2)
+    recharge = round(max(0.1, rng.uniform(0.3, 1.2) / budget + 0.04 * capacity), 2)
     if shuffle:  # shuffling wands are compensated with better stats
         mana_regen = round(mana_regen * 1.2)
         recharge = round(recharge * 0.8, 2)
 
     filled = rng.randint(1, max(1, capacity - 1))
-    keys = [random_block(rng, Category.FORM)]
-    keys += [random_block(rng) for _ in range(filled - 1)]
+    keys = [random_block(rng, Category.FORM, level=level)]
+    keys += [random_block(rng, level=level) for _ in range(filled - 1)]
     rng.shuffle(keys)
+    # a wand can always afford its own most expensive block (big spells cost up to 250)
+    mana_max = max(mana_max, round(1.3 * max(CATALOG[key].mana for key in keys)))
+    # ... and one full round of all of them (expensive protocols are useless otherwise)
+    mana_max = max(mana_max, round(sum(CATALOG[key].mana for key in keys)))
     name = f"{rng.choice(ADJECTIVES)} {rng.choice(NOUNS)}"
     return WandSpec(
         name,
@@ -106,11 +145,98 @@ class Pickup:
     item_key: str = ""  # sub-key for sample/block/perk/stamp (Contract V11, Card A05)
     amount: int = 0  # quantity or gold/HP value (Contract V11, Card A05)
     seen: bool = False  # the player has had it in sight (hidden items are not drawn)
+    rejected: bool = False  # the player had it and put it down: Klonita leaves it alone
     price: int = 0  # >0: shop item that must be bought
     floating: bool = False  # shop items and perks hover in place
     vy: float = 0.0
     vx: float = 0.0  # thrown about by blasts and kicks
     age: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Synchronize legacy fields with unified pickup fields."""
+        # If kind is set, synchronize legacy fields to match
+        if self.kind == "wand":
+            self.wand = None
+        elif self.kind == "block":
+            self.block = self.item_key
+        elif self.kind == "pearls":
+            self.pearls = self.amount
+        elif self.kind == "sample":
+            # For samples, we don't set legacy fields since they're not used
+            pass
+        elif self.kind == "perk":
+            self.perk = self.item_key
+        elif self.kind == "flask":
+            self.flask = None  # We don't have enough info to reconstruct flask
+        elif self.kind == "heart" or self.kind == "life_capsule":
+            self.heart = self.amount
+        elif self.kind == "cocoon":
+            self.cocoon = True
+        elif self.kind == "eye":
+            self.eye = True
+        elif self.kind == "reroll":
+            self.reroll = self.amount
+        elif self.kind == "portal":
+            self.portal = True
+        elif self.kind == "gold":
+            # Gold doesn't have legacy fields, so we just set amount
+            pass
+        elif self.kind == "memory_shard":
+            # Memory shards don't have legacy fields
+            pass
+        elif self.kind == "blueprint_shard":
+            # Blueprint shards don't have legacy fields
+            pass
+        elif self.kind == "crate":
+            # Crates don't have legacy fields
+            pass
+        elif self.kind == "badge":
+            # Badges don't have legacy fields
+            pass
+        elif self.kind == "formular_stempel":
+            # Formular stempel doesn't have legacy fields
+            pass
+
+        # If legacy fields are set, synchronize to unified fields
+        if self.wand is not None:
+            self.kind = "wand"
+            self.item_key = ""
+            self.amount = 1
+        elif self.block is not None:
+            self.kind = "block"
+            self.item_key = self.block
+            self.amount = 1
+        elif self.pearls > 0:
+            self.kind = "pearls"
+            self.item_key = ""
+            self.amount = self.pearls
+        elif self.perk is not None:
+            self.kind = "perk"
+            self.item_key = self.perk
+            self.amount = 1
+        elif self.flask is not None:
+            self.kind = "flask"
+            self.item_key = ""
+            self.amount = 1
+        elif self.heart > 0:
+            self.kind = "heart"
+            self.item_key = ""
+            self.amount = self.heart
+        elif self.cocoon:
+            self.kind = "cocoon"
+            self.item_key = ""
+            self.amount = 1
+        elif self.eye:
+            self.kind = "eye"
+            self.item_key = ""
+            self.amount = 1
+        elif self.reroll:
+            self.kind = "reroll"
+            self.item_key = ""
+            self.amount = self.reroll if isinstance(self.reroll, int) else 1
+        elif self.portal:
+            self.kind = "portal"
+            self.amount = 1  # item_key stays: "headquarters" marks the way to the true ending
 
     @property
     def label_de(self) -> str:
@@ -118,7 +244,7 @@ class Pickup:
             perk = PERK_BY_KEY[self.perk]
             return f"Perk: {perk.name_de} - {perk.description_de}"
         if self.pearls:
-            return f"{self.pearls} Blutperlen"
+            return f"{self.pearls} Gold"
         if self.wand is not None:
             return f"Augmentation: {self.wand.name_de}"
         if self.flask is not None:
@@ -133,7 +259,11 @@ class Pickup:
             return "Neue Perks würfeln"
         if self.portal:
             return "Weltenportal: in die nächste Parallelwelt (härter, reichere Beute)"
-        block: Block = CATALOG[self.block or ""]
+        if self.block is None or self.block not in CATALOG:
+            return _kind_label(self)  # gold, samples & co. have no block (Contract V11)
+        block: Block = CATALOG[self.block]
+        if block.name_de.startswith(f"{block.category.value}:"):
+            return block.name_de  # "Zünder: Ansteckung", not "Zünder: Zünder: Ansteckung"
         return f"{block.category.value}: {block.name_de}"
 
     def update(self, world: World, dt: float) -> None:
@@ -193,7 +323,7 @@ def cocoon_loot(rng: random.Random, x: float, y: float, level: int) -> list[Pick
         elif roll < 0.45:
             items.append(Pickup(x, y, heart=HEART_BONUS))
         else:
-            items.append(Pickup(x, y, block=random_block(rng)))
+            items.append(Pickup(x, y, block=random_block(rng, level=level)))
     for item in items:
         item.vy = -rng.uniform(80, 160)  # spills upwards a little
         item.x += rng.uniform(-8, 8)
@@ -258,7 +388,7 @@ def place_loot(
             elif kind == "cocoon":
                 items.append(Pickup(x, y, cocoon=True))
             else:
-                items.append(Pickup(x, y, block=random_block(rng)))
+                items.append(Pickup(x, y, block=random_block(rng, level=level)))
             placed += 1
     return items
 
@@ -297,5 +427,101 @@ def scatter_pearls(
 
 def pickup_sprite_key(pickup: Pickup) -> str:
     """Return the canonical sprite key in gegenstaende/ for pickup (Card A05)."""
-    raise NotImplementedError("Card A05")
+    if pickup.kind == "wand":
+        return "waffe"
+    elif pickup.kind == "block":
+        return "modul"
+    elif pickup.kind == "pearls":
+        return "gold_muenze"
+    elif pickup.kind == "gold":
+        # Determine gold sprite based on amount
+        if pickup.amount < 10:
+            return "gold_muenze"
+        elif pickup.amount < 30:
+            return "gold_haufen_s"
+        elif pickup.amount < 60:
+            return "gold_haufen_m"
+        else:
+            return "gold_haufen_l"
+    elif pickup.kind == "sample":
+        # Return the sample key directly
+        return pickup.item_key
+    elif pickup.kind == "perk":
+        return "experiment"
+    elif pickup.kind == "flask":
+        if pickup.flask is not None and pickup.flask.empty:
+            return "kolben_leer"
+        else:
+            return "kolben_voll"
+    elif pickup.kind == "heart" or pickup.kind == "life_capsule":
+        return "lebenskapsel"
+    elif pickup.kind == "cocoon":
+        return "kokon"
+    elif pickup.kind == "eye":
+        return "auge"
+    elif pickup.kind == "reroll":
+        return "wuerfel"
+    elif pickup.kind == "portal":
+        return "wackelportal"
+    elif pickup.kind == "memory_shard":
+        return "erinnerungssplitter"
+    elif pickup.kind == "blueprint_shard":
+        return "bauplan_splitter"
+    elif pickup.kind == "crate":
+        return "fundkiste"
+    elif pickup.kind == "badge":
+        return "dienstausweis"
+    elif pickup.kind in ("formular_stempel", "form_stamp"):
+        # Return the formular stamp sprite key
+        return "formular_stempel"
+    else:
+        # Default case - if no kind is set, try to determine from legacy fields
+        if pickup.wand is not None:
+            return "waffe"
+        elif pickup.block is not None:
+            return "modul"
+        elif pickup.pearls > 0:
+            return "gold_muenze"
+        elif pickup.perk is not None:
+            return "experiment"
+        elif pickup.flask is not None:
+            if pickup.flask.empty:
+                return "kolben_leer"
+            else:
+                return "kolben_voll"
+        elif pickup.heart > 0:
+            return "lebenskapsel"
+        elif pickup.cocoon:
+            return "kokon"
+        elif pickup.eye:
+            return "auge"
+        elif pickup.reroll:
+            return "wuerfel"
+        elif pickup.portal:
+            return "wackelportal"
+        # If no legacy field is set, return a default
+        return "gold_muenze"
+
+KIND_LABELS_DE: dict[str, str] = {
+    "life_capsule": "Lebenskapsel",
+    "memory_shard": "Erinnerungssplitter",
+    "blueprint_shard": "Bauplan-Splitter",
+    "crate": "Kiste",
+    "badge": "Abzeichen",
+    "formular_stempel": "Formularstempel",
+    "form_stamp": "Formular B-38 (E: stempeln)",
+}
+
+
+def _kind_label(item: Pickup) -> str:
+    """German label of a pickup that is not a block (gold, samples and the other V11 kinds)."""
+    if item.kind == "gold":
+        return f"{item.amount} Gold"
+    if item.kind == "sample":
+        from src.samples import SAMPLES
+
+        sample = SAMPLES.get(item.item_key)
+        name = sample.name if sample is not None else item.item_key
+        return f"Probe: {name}" + (f" ×{item.amount}" if item.amount > 1 else "")
+    return KIND_LABELS_DE.get(item.kind, item.kind or item.item_key or "Gegenstand")
 

@@ -12,6 +12,7 @@ import pygame
 from src import materials as mat
 from src import options as settings_store
 from src import records, ui
+from src import spell_filter as spell_filter_store
 from src.audio import Audio
 from src.depths import DEPTHS
 from src.editor import WandEditor
@@ -22,7 +23,14 @@ from src.hover import HoverInfo, describe
 from src.hud import Hud, HudState
 from src.inventory import SORT_MODES
 from src.keybinds import ACTION_BY_KEY, binding_name_de
-from src.menus import PAUSE_ITEMS, Menus, controls_rows, help_lines, title_items
+from src.menus import (
+    PAUSE_ITEMS,
+    Menus,
+    controls_rows,
+    help_lines,
+    spell_filter_rows,
+    title_items,
+)
 from src.perks import PERK_BY_KEY
 from src.projectiles import Blast
 from src.rendering import (
@@ -55,6 +63,7 @@ from src.settings import (
     VIEW_HEIGHT,
     VIEW_WIDTH,
 )
+from src.spell_filter import STATE_DE
 from src.spells import BLOCKS, CATALOG
 from src.viewport import Viewport
 
@@ -65,12 +74,16 @@ SIGHT_INTERVAL = 0.1  # seconds between line-of-sight updates
 NOTICE_TIME = 3.0  # seconds a "Neu im Kodex" note stays
 FADE_TIME = 0.7  # seconds of the fade-in after descending
 SHAKE_DECAY = 18.0  # 1/s
+BIG_FLASH_RADIUS = 60  # blasts from this radius on (atom bombs) flash the screen white
+FLASH_DECAY = 2.5  # 1/s
 BANNER_TIME = 3.0  # seconds the depth name is shown
 PLAYER_LIGHT_RADIUS = 150.0
 CREATURE_GLOW = (22.0, 0.22)  # (radius, intensity): creatures are faintly visible in the dark
 PAD_AIM_DISTANCE = 90.0  # px between the player and the gamepad crosshair
 PAD_CURSOR_SPEED = 900.0  # window px/s of the inventory cursor on the left stick
-PAD_REPEAT = 0.22  # seconds between menu steps while a stick is held
+# Holding a direction in a menu: one step, a short pause, then fast steps (playtest).
+MENU_REPEAT_DELAY = 0.35  # seconds before a held direction starts repeating
+MENU_REPEAT_RATE = 0.045  # seconds between repeated steps
 STATUS_INTERVAL = 10.0  # seconds between position/health lines in the run log
 # Sandbox: keys 1-9 and 0 select what the right mouse button paints (material keys).
 PAINT_MATERIALS = (
@@ -99,13 +112,31 @@ SANDBOX_LINES = (
     "Rucksack: Zauberbuch mit allen bekannten Zaubern",
     "ESC: Menü (Zum Titel beendet die Sandbox)",
 )
-MENU_STATES = ("title", "paused", "options", "codex", "controls")
+MENU_STATES = ("title", "paused", "options", "codex", "controls", "spell_filter")
 # Gamepad buttons in menus act like these keys.
 PAD_MENU_KEYS = {
     "hoch": pygame.K_UP, "runter": pygame.K_DOWN, "links": pygame.K_LEFT,
     "rechts": pygame.K_RIGHT, "a": pygame.K_RETURN, "b": pygame.K_ESCAPE,
     "start": pygame.K_ESCAPE,
 }  # fmt: skip
+# ... and in the menus of a run (traders, fabricator, portal, archive, the Empress):
+# X pays with samples ([T]), Y rerolls ([R]), the shoulder buttons switch tabs.
+PAD_RUN_MENU_KEYS = {
+    **PAD_MENU_KEYS, "x": pygame.K_t, "y": pygame.K_r, "lb": pygame.K_LEFT,
+    "rb": pygame.K_RIGHT, "back": pygame.K_ESCAPE,
+}  # fmt: skip
+# Keys whose holding repeats in menus, and the direction they stand for.
+MENU_REPEAT_KEYS = {
+    pygame.K_UP: pygame.K_UP, pygame.K_w: pygame.K_UP, pygame.K_DOWN: pygame.K_DOWN,
+    pygame.K_s: pygame.K_DOWN, pygame.K_LEFT: pygame.K_LEFT, pygame.K_a: pygame.K_LEFT,
+    pygame.K_RIGHT: pygame.K_RIGHT, pygame.K_d: pygame.K_RIGHT,
+}  # fmt: skip
+PAD_DIRECTIONS = {
+    "hoch": pygame.K_UP, "runter": pygame.K_DOWN, "links": pygame.K_LEFT,
+    "rechts": pygame.K_RIGHT,
+}  # fmt: skip
+OPTIONS_BACK = ("back", "Zurück")
+PAUSE_KEYS = [key for key, _label in PAUSE_ITEMS]
 
 
 class Game:
@@ -150,12 +181,19 @@ class Game:
         self.clock_time = 0.0
         self.seed = random.randrange(2**31)
         self.run = Run(self.seed)
+        self.run.spell_filter = spell_filter_store.load()
+        self.run.sync_excluded_blocks()
         self.run.on_generate = self._draw_loading
         self.renderer = WorldRenderer(self.run.world, VIEW_WIDTH, VIEW_HEIGHT)
         self.sprite_right, self.sprite_left = build_player_sprites()
         self.creature_sprites = build_creature_sprites()
+        from src.sprite_render import SheetCache
+
+        self.sheet_cache = SheetCache()  # sprite sheets of the universe creatures (B34)
         self.camera = [0.0, 0.0]
+        self._minigame_drag_timer = 0.0
         self.shake = 0.0
+        self.flash = 0.0  # white screen flash of a big blast, 1.0 = full
         self.sandbox = False
         self.paint_index = 0
         self.brush = BRUSH_DEFAULT
@@ -164,7 +202,9 @@ class Game:
         self.queued: set[str] = set()  # press actions waiting for the next update
         self.pad_mode = False  # the gamepad was used last: aim with the right stick
         self.pad_aim = (1.0, 0.0)
-        self.pad_repeat = 0.0
+        self.repeat_key: int | None = None  # the direction held in a menu
+        self.repeat_timer = 0.0
+        self.spell_filter_note = ""
         self.pad_click = False  # A held as a mouse button in the inventory
         self.hover: HoverInfo | None = None
         self.shown_depth = -1
@@ -187,7 +227,9 @@ class Game:
 
     def _apply_options(self) -> None:
         options = self.options
-        self.audio.set_volumes(options.effects / settings_store.STEPS, options.music / settings_store.STEPS)
+        self.audio.set_volumes(
+            options.effects / settings_store.STEPS, options.music / settings_store.STEPS
+        )
         self.lighting = options.lighting
         if options.fullscreen != self.is_fullscreen:
             self.toggle_fullscreen()
@@ -202,8 +244,11 @@ class Game:
 
     def _go(self, state: str) -> None:
         """Switch to another screen (menus start at their first entry)."""
-        if state in ("options", "controls") and self.state not in ("options", "controls"):
+        if state in ("options", "controls", "spell_filter") and self.state not in (
+            "options", "controls", "spell_filter"
+        ):
             self.menu_return = self.state
+        self.spell_filter_note = ""
         self.state = state
         self.menu_index = 0
         self.menu_rects = []
@@ -231,7 +276,8 @@ class Game:
                     self._menu_step(-event.y)
             elif self.editor.open:
                 if event.type == pygame.KEYDOWN and (
-                    event.key == pygame.K_ESCAPE or "inventory" in self.bindings.actions_for(event.key)
+                    event.key == pygame.K_ESCAPE
+                    or "inventory" in self.bindings.actions_for(event.key)
                 ):
                     self.editor.toggle()
                 else:
@@ -239,8 +285,11 @@ class Game:
             elif event.type == pygame.KEYDOWN:
                 self._on_key(event.key)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button in (1, 2, 3):
-                for action in self.bindings.actions_for(f"maus{event.button}"):
-                    self._on_action(action)
+                if self.run.menu_mode == "minigame" and self.run.active_minigame is not None:
+                    self._click_minigame(event.pos)
+                else:
+                    for action in self.bindings.actions_for(f"maus{event.button}"):
+                        self._on_action(action)
             elif event.type == pygame.MOUSEWHEEL:
                 if self.sandbox:  # the wheel picks the paint material
                     self.paint_index = (self.paint_index - event.y) % len(PAINT_MATERIALS)
@@ -253,9 +302,11 @@ class Game:
         if self.state == "paused":
             return list(PAUSE_ITEMS)
         if self.state == "options":
-            return list(settings_store.Options.ENTRIES)
+            return [*settings_store.Options.ENTRIES, OPTIONS_BACK]
         if self.state == "controls":
             return controls_rows()
+        if self.state == "spell_filter":
+            return [*spell_filter_rows(self.records, self.run.spell_filter), OPTIONS_BACK]
         return []
 
     def _saved_depth(self) -> int | None:
@@ -298,7 +349,7 @@ class Game:
         for index, rect in enumerate(self.menu_rects):
             if rect.width and rect.collidepoint(pos):
                 self.menu_index = index
-                if self.state == "options":
+                if self.state in ("options", "spell_filter"):
                     self._change_option(1)
                 else:
                     self._activate()
@@ -316,10 +367,15 @@ class Game:
             self._menu_step(-1)
         elif key in (pygame.K_DOWN, pygame.K_s):
             self._menu_step(1)
-        elif self.state == "options" and key in (pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d):
+        elif self.state in ("options", "spell_filter") and key in (
+            pygame.K_LEFT,
+            pygame.K_a,
+            pygame.K_RIGHT,
+            pygame.K_d,
+        ):
             self._change_option(-1 if key in (pygame.K_LEFT, pygame.K_a) else 1)
         elif key in (pygame.K_RETURN, pygame.K_SPACE):
-            if self.state == "options":
+            if self.state in ("options", "spell_filter"):
                 self._change_option(1)
             else:
                 self._activate()
@@ -327,22 +383,32 @@ class Game:
             action = controls_rows()[self.menu_index][0]
             if action in ACTION_BY_KEY:
                 self.bindings.reset(action)
-                self._save_bindings(f"{ACTION_BY_KEY[action].label_de}: Standard wiederhergestellt.")
+                self._save_bindings(
+                    f"{ACTION_BY_KEY[action].label_de}: Standard wiederhergestellt."
+                )
         elif key == pygame.K_ESCAPE:
             self._menu_back()
 
     def _menu_back(self) -> None:
+        leaving = self.state
         if self.state == "title":
             self.running = False
         elif self.state == "paused":
             self.state = "playing"
-        elif self.state in ("options", "controls"):
+        elif self.state in ("options", "controls", "spell_filter"):
             if self.state == "options":
                 settings_store.save(self.options)
+            elif self.state == "spell_filter":
+                spell_filter_store.save(self.run.spell_filter)
+                self.run.sync_excluded_blocks()
             back = self.menu_return
             self._go(back)
+            # back on the entry that led here
             if back == "paused":
-                self.menu_index = 2 if self.state == "paused" else 0
+                self.menu_index = PAUSE_KEYS.index(leaving) if leaving in PAUSE_KEYS else 0
+            elif back == "title":
+                keys = [k for k, _ in title_items(self._saved_depth(), self._saved_live())]
+                self.menu_index = keys.index(leaving) if leaving in keys else 0
         else:
             self._go("title")
 
@@ -389,9 +455,20 @@ class Game:
                 self.controls_note = ""
 
     def _change_option(self, step: int) -> None:
-        name = settings_store.Options.ENTRIES[self.menu_index][0]
-        self.options.change(name, step)
-        self._apply_options()
+        """Left/right or Enter on an entry of the options or the spell filter."""
+        items = self._menu_items()
+        if not items:
+            return
+        name = items[self.menu_index][0]
+        if name == OPTIONS_BACK[0]:
+            if step > 0:  # Enter / click on "Zurück" (left/right do nothing there)
+                self._menu_back()
+        elif self.state == "spell_filter":
+            state = self.run.spell_filter.cycle(name, step)
+            self.spell_filter_note = f"{CATALOG[name].name_de}: {STATE_DE[state]}"
+        else:
+            self.options.change(name, step)
+            self._apply_options()
 
     def _capture(self, event: pygame.event.Event) -> None:
         """The controls screen waits for the new key of the selected action."""
@@ -438,7 +515,10 @@ class Game:
             self.saved_run = None
         self.run.favoured_blocks, self.run.start_pearls = self.records.unlocks()
         self.run.log.clear()  # entries from before the run started (title screen)
-        self.run.new_run()
+        if sandbox:
+            self.run.new_run()
+        else:
+            self.run.start_multiverse_run()
         self._begin(fortgesetzt=False, sandbox=sandbox)
 
     def _continue_run(self) -> None:
@@ -468,8 +548,12 @@ class Game:
         self.run.god_mode = False
         self.run.known_blocks = set(self.records.blocks)
         self.run.known_blocks.update(k for w in self.run.inventory.wands for k in w.slots if k)
-        known = set(self.records.blocks) | {k for w in self.run.inventory.wands for k in w.slots if k}
-        self.editor.palette = [block.key for block in BLOCKS if block.key in known] if sandbox else []
+        known = set(self.records.blocks) | {
+            k for w in self.run.inventory.wands for k in w.slots if k
+        }
+        self.editor.palette = (
+            [block.key for block in BLOCKS if block.key in known] if sandbox else []
+        )
         self.editor.palette_mode = sandbox
         self.editor.page = 0
         self.run_recorded = False
@@ -551,7 +635,28 @@ class Game:
 
     # ------------------------------------------------------------------ input
 
+    def _click_minigame(self, pos: tuple[int, int]) -> None:
+        """A click on the minigame field: shoot (Schießstand) or use the chosen tool."""
+        from src.menus import minigame_view
+
+        view, zoom = minigame_view(self.screen)
+        if not view.collidepoint(pos):
+            return
+        cell = ((pos[0] - view.x) // zoom, (pos[1] - view.y) // zoom)
+        mg = self.run.active_minigame
+        action = "shoot" if hasattr(mg, "targets") else getattr(self.run, "minigame_tool", "blast")
+        self.run.step_minigame(0.0, action=action, cursor=cell)
+
     def _on_key(self, key: int) -> None:
+        if self.run.menu_mode:
+            was_in_workshop = self.run.in_workshop
+            handled = self.run.handle_menu_input(key)
+            if not handled and key == pygame.K_ESCAPE:
+                self.run.menu_mode = ""
+            if self.run.in_workshop != was_in_workshop:
+                self._snap_camera()
+            return
+
         if key == pygame.K_ESCAPE:
             self._go("paused")
             return
@@ -609,7 +714,7 @@ class Game:
     def _on_action(self, action: str) -> None:
         """A press of an action's key, mouse button or gamepad button."""
         run = self.run
-        if action in ("jump", "pickup", "drink", "throw", "kick"):
+        if action in ("jump", "pickup", "drink", "throw", "kick", "klonita"):
             self.queued.add(action)
         elif action == "next_wand":
             run.inventory.cycle(1)
@@ -661,15 +766,15 @@ class Game:
                     continue  # never quit the game by accident from the pad
                 if button in PAD_MENU_KEYS:
                     self._on_menu_key(PAD_MENU_KEYS[button])
-            self.pad_repeat -= dt
-            if abs(pad.move[1]) > 0.5 and self.pad_repeat <= 0:
-                self.pad_repeat = PAD_REPEAT
-                self._on_menu_key(pygame.K_DOWN if pad.move[1] > 0 else pygame.K_UP)
-            elif abs(pad.move[1]) <= 0.5:
-                self.pad_repeat = 0.0
             return
         if self.editor.open:
             self._pad_inventory(pad, dt)
+            return
+        if self.run.menu_mode and self.run.menu_mode != "minigame":
+            # traders, fabricator, portal ...: the pad works like the keys (playtest)
+            for button in pad.pressed:
+                if button in PAD_RUN_MENU_KEYS:
+                    self._on_key(PAD_RUN_MENU_KEYS[button])
             return
         if "start" in pad.pressed:
             self._go("paused")
@@ -680,6 +785,61 @@ class Game:
         for button in pad.pressed:
             for action in self.bindings.pad_actions_for(button):
                 self._on_action(action)
+
+    def _in_menu(self) -> bool:
+        """A list is on screen that is stepped through with the arrow keys."""
+        if self.state != "playing":
+            return not self.capturing
+        mode = self.run.menu_mode
+        return bool(mode) and mode != "minigame" and not self.editor.open
+
+    def _menu_key(self, key: int) -> None:
+        if self.state != "playing":
+            self._on_menu_key(key)
+        else:
+            self._on_key(key)
+
+    def _menu_repeat(self, pad: PadState, dt: float) -> None:
+        """Holding a direction in a menu: after a short pause the selection runs on
+        quickly (playtest 2026-12). Keys and the D-pad step once when pressed (their own
+        events); the left stick steps on its first push here."""
+        if not self._in_menu():
+            self.repeat_key = None
+            return
+        held: int | None = None
+        stick = False
+        keys = pygame.key.get_pressed()
+        for key, direction in MENU_REPEAT_KEYS.items():
+            if keys[key]:
+                held = direction
+                break
+        if held is None:
+            for button, direction in PAD_DIRECTIONS.items():
+                if button in pad.buttons:
+                    held = direction
+                    break
+        if held is None and pad.move != (0.0, 0.0):
+            mx, my = pad.move
+            if max(abs(mx), abs(my)) > 0.5:
+                stick = True
+                if abs(my) >= abs(mx):
+                    held = pygame.K_DOWN if my > 0 else pygame.K_UP
+                else:
+                    held = pygame.K_RIGHT if mx > 0 else pygame.K_LEFT
+        if held != self.repeat_key:
+            self.repeat_key = held
+            self.repeat_timer = MENU_REPEAT_DELAY
+            if held is not None and stick:
+                self._menu_key(held)
+            return
+        if held is None:
+            return
+        self.repeat_timer -= dt
+        while self.repeat_timer <= 0 and self.repeat_key == held:
+            self.repeat_timer += MENU_REPEAT_RATE
+            self._menu_key(held)
+            if not self._in_menu():
+                break
 
     def _pad_inventory(self, pad: PadState, dt: float) -> None:
         """In the inventory the left stick moves the mouse cursor and A clicks."""
@@ -694,7 +854,13 @@ class Game:
             my += round(pad.move[1] * PAD_CURSOR_SPEED * dt)
             pygame.mouse.set_pos((mx, my))
         if "x" in pad.pressed:  # like a right click: between the wand in hand and the bag
-            self.editor.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=(mx, my)), self.run)
+            self.editor.handle_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=(mx, my)), self.run
+            )
+        if "rb" in pad.pressed:  # like a middle click: grey list on / off
+            self.editor.handle_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=2, pos=(mx, my)), self.run
+            )
         if "y" in pad.pressed:
             self.editor.sort_mode = (self.editor.sort_mode + 1) % len(SORT_MODES)
             self.run.inventory.sort_bag(SORT_MODES[self.editor.sort_mode][0])
@@ -733,14 +899,38 @@ class Game:
     def update(self, dt: float) -> None:
         self.clock_time += dt
         pad = self.gamepad.poll(dt)
+        ui.PAD_ACTIVE = pad.connected  # key hints become controller icons
+        ui.PAD_PICKUP = self.bindings.pad.get("pickup") or "x"
         self._handle_pad(pad, dt)
+        self._menu_repeat(pad, dt)
         self.editor.update(dt)
         in_menu_music = self.state in ("title", "codex") or (
             self.state in ("options", "controls") and self.menu_return == "title"
         )
-        self.audio.play_music("sanktum" if in_menu_music or self.run.in_sanctum else self.run.depth.key)
-        if self.editor.open or self.state != "playing":
+        self.audio.play_music(
+            "sanktum" if in_menu_music or self.run.in_sanctum else self.run.depth.key
+        )
+        if getattr(self.run, "inventory_open", False):
+            self.run.inventory_open = False
+            self.editor.open = True
+            self.editor.page = 0
+        if self.editor.open or self.state != "playing" or bool(self.run.menu_mode):
             self.hover = None
+            if self.run.menu_mode == "minigame":
+                mg = self.run.active_minigame
+                if (
+                    pygame.mouse.get_pressed()[0]
+                    and mg is not None
+                    and not hasattr(mg, "targets")
+                    and getattr(self.run, "minigame_tool", "") in ("pour", "dig")
+                ):
+                    self._minigame_drag_timer += dt
+                    if self._minigame_drag_timer >= 0.07:
+                        self._minigame_drag_timer = 0.0
+                        self._click_minigame(pygame.mouse.get_pos())
+                else:
+                    self._minigame_drag_timer = 0.0
+                self.run.step_minigame(dt)
             return  # menus and the inventory pause the game
         self.log.frame(dt)
         keys = pygame.key.get_pressed()
@@ -766,6 +956,7 @@ class Game:
             drink="drink" in queued,
             throw="throw" in queued,
             kick="kick" in queued,
+            klonita="klonita" in queued,
         )
         if self.sandbox and mouse[2]:
             self.run.world.paint(*target, self.brush, mat.id_of(PAINT_MATERIALS[self.paint_index]))
@@ -775,7 +966,7 @@ class Game:
         depth_before, sanctum_before = self.run.depth_index, self.run.in_sanctum
         for blast in self.run.update(dt, controls, self._sim_area()):
             self._on_blast(blast)
-        for event in self.run.events:
+        for event in dict.fromkeys(self.run.events):  # each sound once per frame
             self.audio.play(event)
         self._note_discoveries()
         self._show_messages()
@@ -806,6 +997,21 @@ class Game:
         self._save_checkpoint()
         self._record_run()
         self.notice_time = max(0.0, self.notice_time - dt)
+        if (
+            self.run.in_workshop
+            and self.run.workshop_layout is not None
+            and self.run.nearest_pickup() is None  # wares on display: their own hint wins
+        ):
+            from src.workshop import station_at
+
+            st = station_at(
+                self.run.workshop_layout, int(self.run.player.x), int(self.run.player.y), radius=16
+            )
+            if st is not None:
+                btn = self._key_name("pickup")
+                pad_icon = self.gamepad.state.connected
+                self.notice = f"{btn} {st.name}" if pad_icon else f"[{btn}] {st.name}"
+                self.notice_time = 0.1
         if self.run.depth_index != depth_before or self.run.in_sanctum != sanctum_before:
             self.log.flush_frames(self._place)
             self._place = self._where()
@@ -822,10 +1028,14 @@ class Game:
         self.camera[1] += (cy - VIEW_HEIGHT / 2 - self.camera[1]) * follow
         self._clamp_camera()
         self.shake = max(0.0, self.shake - SHAKE_DECAY * dt)
+        self.flash = max(0.0, self.flash - FLASH_DECAY * dt)
 
     def _on_blast(self, blast: Blast) -> None:
+        big = blast.radius >= BIG_FLASH_RADIUS
+        if big:
+            self.flash = 1.0
         if self.options.shake:
-            self.shake = min(6.0, self.shake + blast.radius / 3)
+            self.shake = min(14.0 if big else 6.0, self.shake + blast.radius / 3)
 
     # ------------------------------------------------------------------- draw
 
@@ -849,19 +1059,32 @@ class Game:
         cam_x = int(min(max(self.camera[0] + jitter_x, 0), world.width - VIEW_WIDTH))
         cam_y = int(min(max(self.camera[1] + jitter_y, 0), world.height - VIEW_HEIGHT))
         if self.lighting:
-            ambient = min(1.0, self.run.depth.ambient * self.run.darkness * self.run.rule.light_factor())
+            ambient = min(
+                1.0, self.run.depth.ambient * self.run.darkness * self.run.rule.light_factor()
+            )
             self.renderer.refresh(self.run.world, cam_x, cam_y, self._lights(), ambient)
         else:
             self.renderer.refresh(self.run.world, cam_x, cam_y)
         self.canvas.blit(self.renderer.surface, (0, 0))
+        if self.run.in_workshop:
+            self._draw_station_sprites(cam_x, cam_y)  # world art: before the canvas is scaled
         self._draw_entities(cam_x, cam_y)
         self.last_cam = (cam_x, cam_y)
 
         self.screen = pygame.display.get_surface()
         self.viewport.resize(*self.screen.get_size())
         self.screen.fill(COLOR_BACKGROUND)
-        scaled = pygame.transform.scale(self.canvas, (self.viewport.target_width, self.viewport.target_height))
+        if self.flash > 0:  # an atom bomb went off
+            veil = pygame.Surface(self.canvas.get_size())
+            veil.fill((255, 250, 235))
+            veil.set_alpha(int(220 * self.flash))
+            self.canvas.blit(veil, (0, 0))
+        scaled = pygame.transform.scale(
+            self.canvas, (self.viewport.target_width, self.viewport.target_height)
+        )
         self.screen.blit(scaled, (self.viewport.offset_x, self.viewport.offset_y))
+        if self.state == "playing" and self.run.in_workshop:
+            self._draw_station_placeholders(cam_x, cam_y)
         if self.fade > 0:
             veil = pygame.Surface(scaled.get_size())
             veil.set_alpha(int(255 * self.fade))
@@ -882,16 +1105,136 @@ class Game:
             self.menu_rects = menus.draw_controls(
                 self.screen, self.bindings, self.menu_index, self.capturing, self.controls_note
             )
+        elif self.state == "spell_filter":
+            self.menu_rects = menus.draw_spell_filter(
+                self.screen,
+                self._menu_items(),
+                self.menu_index,
+                self.run.spell_filter,
+                self.spell_filter_note,
+            )
         else:
             if self.state == "playing":  # the pause menu covers the whole screen
                 if self.options.damage_numbers:
-                    self.hud.draw_floaters(self.screen, self.viewport, self.floaters.items, self.last_cam)
+                    self.hud.draw_floaters(
+                        self.screen, self.viewport, self.floaters.items, self.last_cam
+                    )
                 self.hud.draw(self.screen, self.viewport, self._hud_state())
+                from src.hud import draw_boss_banner, draw_speech_bubbles
+
+                s = ui.scale_of(self.screen)
+                draw_speech_bubbles(
+                    self.screen, ui.font(round(14 * s)), self.run.bubbles, *self.last_cam,
+                    scale=self.viewport.scale,
+                    offset=(self.viewport.offset_x, self.viewport.offset_y),
+                )  # fmt: skip
+                draw_boss_banner(self.screen, ui.font(round(22 * s), bold=True), self.run.boss_banner)
+                if self.run.menu_mode:
+                    if self.run.menu_mode == "empress_bargain":
+                        from src.menus import draw_empress_bargain_menu
+
+                        draw_empress_bargain_menu(
+                            self.screen, ui.font(20), ui.font(14), self.run.menu_index
+                        )
+                    elif self.run.menu_mode == "portal_select":
+                        from src.menus import draw_portal_select_menu
+
+                        offers = self.run.plan.offers() if self.run.plan else []
+                        draw_portal_select_menu(
+                            self.screen, ui.font(20), ui.font(14), offers, self.run.portal_index
+                        )
+                        if not offers and self.run.plan and self.run.plan.finished:
+                            # after the sixth universe only the evil self's home is left (F19)
+                            from src.enemies import SPECIES
+
+                            w, h = self.screen.get_size()
+                            evil = SPECIES[self.run.plan.evil_self].name_de
+                            ui.text(
+                                self.screen,
+                                "Alle sechs Universen bereist. Der Portalrahmen zeigt nur noch:",
+                                (w / 2, h / 2 - 40), 18, ui.DIM, anchor="center",
+                            )  # fmt: skip
+                            ui.text(
+                                self.screen, self.run.final_home_name_de(), (w / 2, h / 2),
+                                28, ui.GOLD, heading=True, anchor="center",
+                            )  # fmt: skip
+                            ui.text(
+                                self.screen, f"Dort wartet: {evil}", (w / 2, h / 2 + 36), 18,
+                                (235, 110, 100), bold=True, anchor="center",
+                            )  # fmt: skip
+                            ui.text(
+                                self.screen, "[Enter] Durchschreiten   [Esc] Zurück",
+                                (w / 2, h / 2 + 70), 16, ui.DIM, anchor="center",
+                            )  # fmt: skip
+                    elif self.run.menu_mode == "trader":
+                        from src.menus import draw_trader_menu
+
+                        t_key = self.run.active_trader_key or self.run.selected_trader_key
+                        draw_trader_menu(
+                            self.screen,
+                            ui.font(20),
+                            ui.font(14),
+                            self.run,
+                            t_key,
+                            self.run.menu_index,
+                        )
+                    elif self.run.menu_mode == "experiment":
+                        from src.menus import draw_experiment_menu
+
+                        draw_experiment_menu(
+                            self.screen,
+                            ui.font(20),
+                            ui.font(14),
+                            self.run,
+                            self.run.menu_index,
+                        )
+                    elif self.run.menu_mode == "fabricator":
+                        from src.menus import draw_fabricator_menu
+
+                        draw_fabricator_menu(
+                            self.screen,
+                            ui.font(20),
+                            ui.font(14),
+                            self.run,
+                            self.run.menu_index,
+                        )
+                    elif self.run.menu_mode == "archive":
+                        from src.menus import draw_archive_menu
+
+                        draw_archive_menu(
+                            self.screen, ui.font(20), ui.font(14), self.run.records,
+                            self.run.menu_index,
+                        )  # fmt: skip
+                    elif self.run.menu_mode == "minigame":
+                        from src.menus import draw_minigame_overlay
+
+                        draw_minigame_overlay(
+                            self.screen,
+                            ui.font(20),
+                            ui.font(14),
+                            self.run,
+                        )
+                    else:
+                        overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+                        overlay.fill((0, 0, 0, 180))
+                        self.screen.blit(overlay, (0, 0))
+                        msg = ui.font(24).render(
+                            "Noch nicht verfügbar – [Esc]", True, (240, 200, 100)
+                        )
+                        self.screen.blit(
+                            msg,
+                            (
+                                self.screen.get_width() // 2 - msg.get_width() // 2,
+                                self.screen.get_height() // 2 - msg.get_height() // 2,
+                            ),
+                        )
             if self.editor.open:
                 self.editor.draw(self.screen, self.run)
             if self.state == "paused":
                 controls = help_lines(self.bindings, self.gamepad.state.connected)
-                self.menu_rects = menus.draw_pause(self.screen, self._run_summary(), self.menu_index, controls)
+                self.menu_rects = menus.draw_pause(
+                    self.screen, self._run_summary(), self.menu_index, controls
+                )
         pygame.display.flip()
 
     def _lights(self) -> list[tuple[float, float, float, float]]:
@@ -902,7 +1245,9 @@ class Game:
             lights.append((*run.player.center, PLAYER_LIGHT_RADIUS, 1.0))
         for projectile in run.projectiles.items:
             radius = projectile.form.light or 26.0
-            lights.append((projectile.x, projectile.y, radius, 0.8 if projectile.form.light else 0.45))
+            lights.append(
+                (projectile.x, projectile.y, radius, 0.8 if projectile.form.light else 0.45)
+            )
         if not run.depth.final:
             strength = 0.7 if run.exit_open else 0.25
             lights.append((*run.level.exit, 48.0, strength))
@@ -921,9 +1266,138 @@ class Game:
                 lights.append((item.x, item.y - 3, 18.0, 0.35))
         return lights
 
+    def _draw_station_sprites(self, cam_x: int, cam_y: int) -> None:
+        """Station sheets (umgebung/<sprite_key>) onto the world canvas, standing on the
+        station's floor line; "use" plays while the player stands at the station."""
+        layout = self.run.workshop_layout
+        if layout is None:
+            return
+        from src.sprite_render import ASSET_ROOT, blit_frame
+        from src.sprites import Animator
+        from src.workshop import station_at
+
+        px, py = self.run.player.center
+        near = station_at(layout, int(px), int(py), radius=16)
+        for station in layout.stations.values():
+            key = getattr(station, "sprite_key", station.key)
+            if not (ASSET_ROOT / "umgebung" / f"{key}.png").is_file():
+                continue
+            sheet, meta = self.sheet_cache.get("umgebung", key)
+            using = near is not None and near.key == station.key and "use" in meta.anims
+            anim = Animator(meta, "use" if using else "idle")
+            anim.update(self.clock_time % 60.0)
+            x0, _, x1, y1 = station.rect
+            fh = meta.frame_size[1]
+            blit_frame(
+                self.canvas, sheet, meta, anim, (x0 + x1) / 2.0, y1 - fh + meta.anchor[1],
+                cam_x, cam_y,
+            )  # fmt: skip
+        self._draw_workshop_traders(cam_x, cam_y)
+
+    def _draw_workshop_traders(self, cam_x: int, cam_y: int) -> None:
+        """The home traders of the last universes stand beside the pedestals (playtest
+        2026-12-05: in the workshop nobody could see them); they talk when Cloita is near."""
+        from src.sprite_render import ASSET_ROOT, blit_frame
+        from src.sprites import Animator
+        from src.workshop import TRADER_GREET_RANGE, TRADER_SPOTS
+
+        px, py = self.run.player.center
+        for trader, (x, y) in zip(self.run.active_traders, TRADER_SPOTS, strict=False):
+            if not (ASSET_ROOT / "charaktere" / f"{trader.key}.png").is_file():
+                continue
+            sheet, meta = self.sheet_cache.get("charaktere", trader.key)
+            near = math.dist((px, py), (x, y - 12)) <= TRADER_GREET_RANGE
+            anim = Animator(meta, "talk" if near and "talk" in meta.anims else "idle")
+            anim.update(self.clock_time % 60.0)
+            fh = meta.frame_size[1]
+            blit_frame(
+                self.canvas, sheet, meta, anim, float(x), y + 1 - fh + meta.anchor[1],
+                cam_x, cam_y,
+            )  # fmt: skip
+
+    def _draw_station_placeholders(self, cam_x: int, cam_y: int) -> None:
+        """Draw station sheets or fallback boxes for workshop stations (B28/B29/G23)."""
+        layout = self.run.workshop_layout
+        if layout is None:
+            return
+        vp = self.viewport
+        size = max(10, round(12 * ui.scale_of(self.screen)))
+        from src.sprite_render import ASSET_ROOT
+        from src.sprites import Animator
+
+        near_st = None
+        if self.run.player is not None:
+            from src.workshop import station_at
+
+            near_st = station_at(layout, int(self.run.player.x), int(self.run.player.y), radius=16)
+
+        for station in layout.stations.values():
+            x0, y0, x1, y1 = station.rect
+            sprite_key = getattr(station, "sprite_key", station.key)
+            sheet_exists = (ASSET_ROOT / "umgebung" / f"{sprite_key}.png").exists() and (
+                ASSET_ROOT / "umgebung" / f"{sprite_key}.json"
+            ).exists()
+
+            # wares or bonuses in reach carry their own hint: no name over them
+            is_player_here = (
+                near_st is not None
+                and near_st.key == station.key
+                and self.run.nearest_pickup() is None
+            )
+
+            if sheet_exists:
+                _sheet, meta = self.sheet_cache.get("umgebung", sprite_key)
+                anim = Animator(meta)
+                if is_player_here and "use" in meta.anims:
+                    anim.play("use")
+                else:
+                    anim.play("idle")
+                # the sprite itself is drawn by _draw_station_sprites onto the canvas
+
+                if is_player_here:
+                    left = vp.offset_x + (x0 - cam_x) * vp.scale
+                    top = vp.offset_y + (y0 - cam_y) * vp.scale
+                    rect = pygame.Rect(
+                        round(left),
+                        round(top),
+                        round((x1 - x0) * vp.scale),
+                        round((y1 - y0) * vp.scale),
+                    )
+                    ui.text(
+                        self.screen,
+                        station.name,
+                        (rect.centerx, rect.top - size),
+                        size,
+                        ui.GOLD,
+                        anchor="center",
+                    )
+            else:
+                left = vp.offset_x + (x0 - cam_x) * vp.scale
+                top = vp.offset_y + (y0 - cam_y) * vp.scale
+                rect = pygame.Rect(
+                    round(left),
+                    round(top),
+                    round((x1 - x0) * vp.scale),
+                    round((y1 - y0) * vp.scale),
+                )
+                pygame.draw.rect(self.screen, ui.GOLD, rect, max(1, round(vp.scale / 2)))
+                ui.text(
+                    self.screen,
+                    station.name,
+                    (rect.centerx, rect.top - size),
+                    size,
+                    ui.GOLD,
+                    anchor="center",
+                )
+
     def _hud_state(self) -> HudState:
         run = self.run
-        banner = run.depth.name_de if run.time_in_depth < BANNER_TIME else ""
+        depth_name, caption = run.depth.name_de, ""
+        if run.in_workshop:
+            depth_name, caption = "Werkstatt", "Zwischen den Welten"
+        elif run.multiverse:
+            caption = f"Universum {run.plan.slot}/6 · Rang {run.rank}"
+        banner = depth_name if run.time_in_depth < BANNER_TIME and not run.in_workshop else ""
         if banner and run.ng:
             banner = f"{banner} (Neues Spiel+ {run.ng})"
         if banner and run.parallel:
@@ -936,27 +1410,36 @@ class Game:
             if item.perk is not None:
                 prompt = f"{key}: Wählen – {item.label_de}"
             elif item.price and not run.can_afford(item):
-                prompt = f"{item.label_de} – {run.price_of(item)} Blutperlen (zu wenig)"
+                prompt = f"{item.label_de} – {run.price_of(item)} Gold (zu wenig)"
             elif item.price:
-                prompt = f"{key}: Kaufen – {item.label_de} – {run.price_of(item)} Blutperlen"
+                prompt = f"{key}: Kaufen – {item.label_de} – {run.price_of(item)} Gold"
             else:
                 prompt = f"{key}: Aufheben – {item.label_de}"
         elif run.near_exit() and not run.exit_open and run.depth.boss:
             prompt = "Der Durchgang ist verschlossen. Besiege den Wächter."
+        elif run.multiverse and not run.in_workshop and run.near_exit():
+            prompt = (
+                f"{key}: Durch den Ankerpunkt zurück in die Werkstatt"
+                if run.exit_open
+                else "Der Ankerpunkt ist versiegelt. Besiege den Zwischengegner."
+            )
+        elif not run.in_workshop and run.exit_open and run.near_exit():
+            prompt = f"{key}: Weiter hinab"
         elif run.near_secret():
             prompt = "Hinter der Wand pulsiert etwas."
         outcome = "true_victory" if run.true_ending else run.outcome
         pad = self.gamepad.state.connected
-        outcome_keys = "A: Neuer Lauf | Start: Menü" if pad else "Enter: Neuer Lauf | ESC: Menü"
+        outcome_keys = "⟦a⟧: Neuer Lauf | ⟦start⟧: Menü" if pad else "Enter: Neuer Lauf | ESC: Menü"
         if run.outcome == "victory":
             outcome_keys = f"{self._key_name('new_game_plus')}: Noch tiefer | {outcome_keys}"
         target = self._cursor_in_world()
         return HudState(
             player=run.player,
             inventory=run.inventory,
-            depth_name=run.depth.name_de,
+            depth_name=depth_name,
             depth_number=run.next_depth_number,
             depth_total=len(DEPTHS),
+            depth_caption=caption,
             fps=self.clock.get_fps(),
             sandbox=self.sandbox,
             banner=banner,
@@ -980,7 +1463,7 @@ class Game:
             cursor=self._cursor_on_screen(target),
             outcome_keys=outcome_keys,
             log_path=str(self.log.path) if self.log.path else "",
-            eyes=run.eyes,
+            eyes=0 if run.multiverse else run.eyes,  # Uraugen: classic descent only
             rule_line=describe_rule(run.rule) if run.rule.key else "",
             breath=(
                 run.rule.breath / run.rule.max_breath
@@ -995,7 +1478,7 @@ class Game:
     def _key_name(self, action: str) -> str:
         """What triggers ``action`` on the device in use (keyboard or gamepad)."""
         if self.gamepad.state.connected:
-            return self.bindings.describe_pad(action)
+            return self.bindings.pad_token(action)  # drawn as the button's icon
         return self.bindings.describe(action)
 
     def _run_summary(self) -> list[str]:
@@ -1006,7 +1489,7 @@ class Game:
             f"Tiefe {run.next_depth_number}/{len(DEPTHS)}: {run.depth.name_de}",
             self._stats_text(),
             f"Perks: {perks}",
-            f"Uraugen: {run.eyes}/{len(DEPTHS)}   Blutperlen: {run.pearls}",
+            f"Uraugen: {run.eyes}/{len(DEPTHS)}   Gold: {run.pearls}",
         ]
         if self.cheated:
             lines.append("Sandbox: zählt nicht für Statistik, Kodex und Spielstand.")
@@ -1019,7 +1502,7 @@ class Game:
         minutes, seconds = divmod(int(stats["time"]), 60)
         return (
             f"Tiefe {self.run.next_depth_number} | Getötet: {stats['kills']} | "
-            f"Blutperlen gesammelt: {stats['pearls']} | Zeit: {minutes}:{seconds:02d}"
+            f"Gold gesammelt: {stats['pearls']} | Zeit: {minutes}:{seconds:02d}"
         )
 
     def _draw_entities(self, cam_x: int, cam_y: int) -> None:
@@ -1036,24 +1519,42 @@ class Game:
             if player.polymorphed > 0:  # a maggot instead of you
                 frame = int(self.clock_time * 6) % 2
                 sprite = self.creature_sprites[("made", frame, facing_right, False)]
-                self.canvas.blit(sprite, (player.x - cam_x - 1, player.y + player.height - 6 - cam_y))
+                self.canvas.blit(
+                    sprite, (player.x - cam_x - 1, player.y + player.height - 6 - cam_y)
+                )
             else:
                 sprite = self.sprite_right if facing_right else self.sprite_left
                 self.canvas.blit(sprite, (player.x - cam_x, player.y - cam_y))
                 sx, sy = run.shoulder((float(target[0]), float(target[1])))
                 angle = math.atan2(target[1] - sy, target[0] - sx)
                 draw_augmentation(self.canvas, (sx - cam_x, sy - cam_y), angle, run.inventory.wand)
-        draw_creatures(self.canvas, self.creature_sprites, run.enemies.creatures, cam_x, cam_y)
+        draw_creatures(
+            self.canvas, self.creature_sprites, run.enemies.creatures, cam_x, cam_y,
+            sheet_cache=self.sheet_cache,
+        )  # fmt: skip
+        if run.multiverse:  # the companion lives in multiverse runs only (Card F14)
+            from src.rendering import draw_klonita
+
+            self.klonita_animator = draw_klonita(
+                self.canvas, self.sheet_cache, run.klonita,
+                getattr(self, "klonita_animator", None), cam_x, cam_y, self.clock_time,
+            )  # fmt: skip
         draw_droplets(self.canvas, run.droplets, cam_x, cam_y)
         for body in (player, *run.enemies.creatures):
             if not body.dead:
                 draw_status(self.canvas, body, cam_x, cam_y, self.effects_rng)
         draw_projectiles(self.canvas, run.projectiles.items, cam_x, cam_y)
         if self.sandbox:
-            pygame.draw.circle(self.canvas, (230, 220, 200), (target[0] - cam_x, target[1] - cam_y), self.brush, 1)
+            pygame.draw.circle(
+                self.canvas, (230, 220, 200), (target[0] - cam_x, target[1] - cam_y), self.brush, 1
+            )
         elif self.state == "playing" and not self.editor.open:
             x, y = target[0] - cam_x, target[1] - cam_y
-            color = (255, 210, 120) if self.hover is not None and self.hover.kind == "creature" else (230, 220, 200)
+            color = (
+                (255, 210, 120)
+                if self.hover is not None and self.hover.kind == "creature"
+                else (230, 220, 200)
+            )
             for dx, dy in ((-3, 0), (3, 0), (0, -3), (0, 3)):
                 self.canvas.fill(color, (x + dx, y + dy, 1, 1))
 
