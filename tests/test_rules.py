@@ -57,6 +57,9 @@ class TestLivingWalls(RuleCase):
         world = run.world
         flesh = mat.FLESH
         world.reset()
+        # regrowth samples random cells and only corners of a straight slot qualify, so
+        # the result depends on the world's random stream: pin it (plan 2026-12)
+        world.rng.seed(4)
         for y in range(100, 200):  # a block of flesh with a slot cut into it
             for x in range(300, 500):
                 if not (380 <= x < 420 and 120 <= y < 180):

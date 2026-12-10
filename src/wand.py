@@ -14,6 +14,7 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 
 from src.spells import CATALOG, Block, Category
 
@@ -21,6 +22,7 @@ MULTICAST_SPREAD = 0.14  # radians between the shots of one multicast
 SPLIT_SPREAD = 0.06  # radians between cloned shots of a splitter
 MAX_RECURSION_DEPTH = 8
 MAX_SHOTS_PER_CAST = 24
+MAX_ALWAYS_CAST = 2
 STATIC_SPEED = 60.0  # forms this slow (or mines) count as "static" for Protocol Sigma
 
 
@@ -43,8 +45,14 @@ class WandSpec:
     casts: int = 1  # groups drawn per cast ("Zauber pro Wurf")
     shuffle: bool = False  # reshuffle the deck on every recharge
     capacity: int = 0  # number of slots; 0 means exactly as many as blocks
+    # "Immer wirkend": blocks built into the wand that go off with every cast, without
+    # flux or charges; they cannot be taken out (plan "Verbesserungen" 2026-12)
+    always_cast: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        # saved games give lists; deleted blocks drop out instead of breaking the load
+        keys = tuple(key for key in self.always_cast if key in CATALOG)
+        object.__setattr__(self, "always_cast", keys[:MAX_ALWAYS_CAST])
         if isinstance(self.blocks, int):
             if not self.capacity:
                 object.__setattr__(self, "capacity", self.blocks)
@@ -158,8 +166,12 @@ class _Draw:
         modifiers = list(inherited)
         while (block := self.next()) is not None:
             if block.category is Category.FORM:
-                has_trigger = any(m.category is Category.TRIGGER for m in modifiers)
-                children = self.group(depth=depth) if has_trigger else []
+                # a trigger block before it, or a trigger built into the form itself
+                has_trigger = block.trigger is not None or any(
+                    m.category is Category.TRIGGER for m in modifiers
+                )
+                # a payload sits one level deeper, so endless trigger chains stop in time
+                children = self.group(depth=depth + 1) if has_trigger else []
                 return [Shot(block, tuple(modifiers), children)]
             if block.copy_protocol:
                 if block.copy_protocol == "mu":
@@ -356,6 +368,96 @@ class _Draw:
         return [replace(shot) for shot in pattern]
 
 
+EVAL_SECONDS = 10.0  # simulated continuous fire for the wand preview
+EVAL_STEP = 1 / 30
+BLAST_DAMAGE = 1.0  # rough damage an explosion adds per cell of radius (preview only)
+
+
+@dataclass(frozen=True)
+class WandStats:
+    """What a wand does under 10 s of continuous fire (workshop preview, plan 2026-12)."""
+
+    dps: float  # estimated damage per second (direct hits plus a rough blast share)
+    flux_per_round: float  # flux one full pass through the deck costs
+    flux_per_second: float  # flux spent per second when flux never runs short
+    casts_per_second: float
+    endless: bool  # regeneration keeps up: the wand fires forever
+    empties: tuple[str, ...] = ()  # limited blocks that run out within the 10 s
+
+
+def shot_damage(shot: Shot) -> float:
+    """Rough damage of one shot and everything it releases (preview only)."""
+    from src.projectiles import build  # projectiles import this module
+
+    projectile = build(shot, 0.0, 0.0, 0.0)
+    own = (projectile.damage + BLAST_DAMAGE * projectile.blast) * max(1, shot.form.pellets)
+    return own + sum(shot_damage(child) for child in shot.children)
+
+
+def evaluate_wand(spec: WandSpec) -> WandStats:
+    """Simulate 10 s of fire: damage per second, flux balance and spent charges."""
+    return _evaluate(spec)
+
+
+@lru_cache(maxsize=512)
+def _evaluate(spec: WandSpec) -> WandStats:
+    blocks = spec.blocks if isinstance(spec.blocks, tuple) else ()
+    if not blocks:
+        return WandStats(0.0, 0.0, 0.0, 0.0, True)
+    flux_per_round = sum(CATALOG[key].mana for key in blocks if key in CATALOG)
+    # with flux to spare: how much would it like to spend? ...
+    free = Wand(replace(spec, mana_max=1e9, mana_regen=0.0), random.Random(0))
+    # ... and with its own flux: how much damage does it really do?
+    real = Wand(spec, random.Random(0))
+    damage = 0.0
+    casts = 0
+    steps = round(EVAL_SECONDS / EVAL_STEP)
+    for _ in range(steps):
+        free.update(EVAL_STEP)
+        if free.ready:
+            free.cast()
+        real.update(EVAL_STEP)
+        if real.ready:
+            shots = real.cast()
+            if shots:
+                casts += 1
+                damage += sum(shot_damage(shot) for shot in shots)
+    spent = (1e9 - free.mana) / EVAL_SECONDS
+    empties = tuple(
+        dict.fromkeys(
+            block.key
+            for block, charge in zip(real.blocks, real.charges, strict=False)
+            if block.uses and charge <= 0
+        )
+    )
+    return WandStats(
+        dps=damage / EVAL_SECONDS,
+        flux_per_round=flux_per_round,
+        flux_per_second=spent,
+        casts_per_second=casts / EVAL_SECONDS,
+        endless=spent <= spec.mana_regen + 1e-6,
+        empties=empties,
+    )
+
+
+def apply_always_cast(keys: Sequence[str], shots: list[Shot]) -> list[Shot]:
+    """Add a wand's "Immer wirkend" blocks to one cast (no flux, no charges).
+
+    Modifiers and payloads shape the first shot of the cast; forms fly as an extra shot
+    of their own.
+    """
+    if not keys or not shots:
+        return shots
+    extra = [CATALOG[key] for key in keys if key in CATALOG]
+    shaping = tuple(b for b in extra if b.category in (Category.MODIFIER, Category.PAYLOAD))
+    out = list(shots)
+    if shaping:
+        first = out[0]
+        out[0] = replace(first, modifiers=(*shaping, *first.modifiers))
+    out += [Shot(b) for b in extra if b.category is Category.FORM]
+    return out
+
+
 class Wand:
     """Runtime state of one wand: deck position, mana and timers."""
 
@@ -450,6 +552,8 @@ class Wand:
         shots: list[Shot] = []
         for _ in range(max(1, self.spec.casts)):
             shots += draw.group()
+        if shots:
+            shots = apply_always_cast(self.spec.always_cast, shots)
         shots = shots[:MAX_SHOTS_PER_CAST]
         self.last_wrapped = draw.wrapped
         self.last_cutoff = draw.cutoff_triggered

@@ -11,12 +11,12 @@ from src import ui
 from src.enemies import Creature
 from src.flask import CAPACITY as FLASK_CAPACITY
 from src.flask import Flask
-from src.floaters import Floater
+from src.floaters import KIND_COLORS, Floater
 from src.hover import HoverInfo
 from src.inventory import Inventory
 from src.materials import MATERIALS
 from src.player import Player
-from src.spells import CATALOG
+from src.spells import CATALOG, Block
 from src.viewport import Viewport
 
 PLAYER_DAMAGE = (255, 90, 80)
@@ -88,6 +88,16 @@ def statuses(player: Player) -> list[str]:
         )
         if active
     ]
+
+
+def charge_label(block: Block, left: int, unlimited: bool) -> str | None:
+    """Charge count under a wand slot: none for endless blocks, "∞" while the perk makes
+    them endless, the real count for blocks that stay limited (nukes)."""
+    if not block.uses:
+        return None
+    if unlimited and not block.always_limited:
+        return "∞"
+    return str(left)
 
 
 class Hud:
@@ -281,10 +291,10 @@ class Hud:
             screen.blit(ui.block_icon(key, slot - 4), (rect.x + 2, rect.y + 2))
             if block_index == next_key:
                 pygame.draw.rect(screen, ui.GOLD, rect, 2)
-            if CATALOG[key].uses:
-                left_charges = wand.charges[block_index]
-                color = ui.TEXT if left_charges else ui.ACCENT
-                ui.text(screen, str(left_charges), (rect.right - 2, rect.bottom), round(12 * s), color,
+            label = charge_label(CATALOG[key], wand.charges[block_index], wand.unlimited)
+            if label is not None:
+                color = ui.ACCENT if label == "0" else ui.TEXT
+                ui.text(screen, label, (rect.right - 2, rect.bottom), round(12 * s), color,
                         bold=True, anchor="bottomright")  # fmt: skip
 
     def _flask_panel(
@@ -370,10 +380,37 @@ class Hud:
             sy = viewport.offset_y + (item.y - cam[1]) * viewport.scale
             if not (viewport.offset_x <= sx <= viewport.offset_x + viewport.target_width):
                 continue
-            color = PLAYER_DAMAGE if item.player else ENEMY_DAMAGE
+            color = PLAYER_DAMAGE if item.player else KIND_COLORS.get(item.kind, ENEMY_DAMAGE)
             surface = ui.font(size, bold=True).render(item.text, True, color)
             surface.set_alpha(int(255 * item.alpha))
             screen.blit(surface, surface.get_rect(center=(int(sx), int(sy))))
+
+    def draw_life_bars(
+        self,
+        screen: pygame.Surface,
+        viewport: Viewport,
+        bars: dict,
+        cam: tuple[int, int],
+    ) -> None:
+        """Small life bars over creatures hit in the last two seconds."""
+        s = ui.scale_of(screen)
+        width, height = round(26 * s), max(2, round(4 * s))
+        for body, left in bars.values():
+            if body.max_hp <= 0:
+                continue
+            sx = viewport.offset_x + (body.x + body.width / 2 - cam[0]) * viewport.scale
+            sy = viewport.offset_y + (body.y - cam[1]) * viewport.scale - round(8 * s)
+            if not (viewport.offset_x <= sx <= viewport.offset_x + viewport.target_width):
+                continue
+            rect = pygame.Rect(int(sx - width / 2), int(sy), width, height)
+            fade = min(1.0, left / 0.4)
+            back = pygame.Surface(rect.size, pygame.SRCALPHA)
+            back.fill((20, 14, 20, int(200 * fade)))
+            share = max(0.0, min(1.0, body.hp / body.max_hp))
+            fill = (int(width * share), height)
+            color = (110, 210, 90) if share > 0.5 else (236, 196, 72) if share > 0.25 else (232, 70, 60)
+            back.fill((*color, int(235 * fade)), pygame.Rect((0, 0), fill))
+            screen.blit(back, rect.topleft)
 
 
 def draw_flask_icon(screen: pygame.Surface, rect: pygame.Rect, flask: Flask, active: bool) -> None:

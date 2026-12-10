@@ -31,6 +31,7 @@ from src.menus import (
     spell_filter_rows,
     title_items,
 )
+from src.parallel_worlds import BORDER_ZONE_WIDTH
 from src.perks import PERK_BY_KEY
 from src.projectiles import Blast
 from src.rendering import (
@@ -38,11 +39,13 @@ from src.rendering import (
     build_creature_sprites,
     build_player_sprites,
     draw_augmentation,
+    draw_border_zone,
     draw_chunks,
     draw_creatures,
     draw_droplets,
     draw_exit,
     draw_pickups,
+    draw_pressure_plates,
     draw_projectiles,
     draw_status,
     draw_thrown_flasks,
@@ -78,6 +81,8 @@ BIG_FLASH_RADIUS = 60  # blasts from this radius on (atom bombs) flash the scree
 FLASH_DECAY = 2.5  # 1/s
 BANNER_TIME = 3.0  # seconds the depth name is shown
 PLAYER_LIGHT_RADIUS = 150.0
+BONUS_LIGHT = 30.0  # light radius around a bonus offered in the workshop
+BONUS_HEADING_ABOVE = 30  # world px between the bonuses and their heading
 CREATURE_GLOW = (22.0, 0.22)  # (radius, intensity): creatures are faintly visible in the dark
 PAD_AIM_DISTANCE = 90.0  # px between the player and the gamepad crosshair
 PAD_CURSOR_SPEED = 900.0  # window px/s of the inventory cursor on the left stick
@@ -1116,6 +1121,9 @@ class Game:
         else:
             if self.state == "playing":  # the pause menu covers the whole screen
                 if self.options.damage_numbers:
+                    self.hud.draw_life_bars(
+                        self.screen, self.viewport, self.floaters.bars, self.last_cam
+                    )
                     self.hud.draw_floaters(
                         self.screen, self.viewport, self.floaters.items, self.last_cam
                     )
@@ -1264,6 +1272,8 @@ class Game:
         for item in run.pickups:
             if item.wand is not None and item.seen:
                 lights.append((item.x, item.y - 3, 18.0, 0.35))
+            elif item.perk is not None and item.seen:  # the round's bonus shines
+                lights.append((item.x, item.y, BONUS_LIGHT, 0.7))
         return lights
 
     def _draw_station_sprites(self, cam_x: int, cam_y: int) -> None:
@@ -1315,11 +1325,29 @@ class Game:
                 cam_x, cam_y,
             )  # fmt: skip
 
+    def _draw_bonus_heading(self, cam_x: int, cam_y: int) -> None:
+        """A heading over the round's bonuses, so they read as the main attraction of the
+        workshop like Noita's perk altars (playtest 2026-12-09)."""
+        bonuses = [item for item in self.run.pickups if item.perk is not None and item.seen]
+        if not bonuses:
+            return
+        vp = self.viewport
+        x = sum(item.x for item in bonuses) / len(bonuses)
+        y = min(item.y for item in bonuses) - BONUS_HEADING_ABOVE
+        sx = vp.offset_x + (x - cam_x) * vp.scale
+        sy = vp.offset_y + (y - cam_y) * vp.scale
+        s = ui.scale_of(self.screen)
+        ui.text(self.screen, "RUNDENBONUS", (round(sx), round(sy)), round(16 * s), ui.GOLD,
+                bold=True, anchor="center")  # fmt: skip
+        ui.text(self.screen, "wähle einen", (round(sx), round(sy + 16 * s)), round(12 * s),
+                ui.TEXT, anchor="center")  # fmt: skip
+
     def _draw_station_placeholders(self, cam_x: int, cam_y: int) -> None:
         """Draw station sheets or fallback boxes for workshop stations (B28/B29/G23)."""
         layout = self.run.workshop_layout
         if layout is None:
             return
+        self._draw_bonus_heading(cam_x, cam_y)
         vp = self.viewport
         size = max(10, round(12 * ui.scale_of(self.screen)))
         from src.sprite_render import ASSET_ROOT
@@ -1511,6 +1539,13 @@ class Game:
         target = self._cursor_in_world()
         if not run.depth.final:
             draw_exit(self.canvas, run.level.exit, run.exit_open, run.time_in_depth, cam_x, cam_y)
+        if run.edge_chambers:
+            draw_pressure_plates(self.canvas, run.edge_chambers, run.time_in_depth, cam_x, cam_y)
+        if run.can_cross_border:
+            draw_border_zone(
+                self.canvas, run.world.width, run.world.height, BORDER_ZONE_WIDTH,
+                run.time_in_depth, cam_x, cam_y,
+            )  # fmt: skip
         draw_pickups(self.canvas, run.pickups, cam_x, cam_y, run.known_blocks)
         draw_thrown_flasks(self.canvas, run.thrown, cam_x, cam_y)
         draw_chunks(self.canvas, run.chunks.items, cam_x, cam_y)

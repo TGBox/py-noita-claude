@@ -213,9 +213,6 @@ LINE_COUNTS: dict[str, int] = {
     **{f"event_warn_{key}": 2 for key in UNIVERSE_KEYS},
 }
 
-# Minimum number of lines per topic (Contract V21 section 4, bible 08 "Textmengen").
-LINE_COUNTS: dict[str, int] = {}
-
 
 def line_for(topic: str, rng: random.Random) -> str:
     """Pick a line for ``topic`` (unknown topics fall back to "default")."""

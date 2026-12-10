@@ -41,3 +41,65 @@ def test_shots_hit_what_is_drawn() -> None:
     assert creature.shot_contains(*head)
     assert not creature.shot_contains(cx + right + 3, feet - 2)
     assert not creature.shot_contains(cx, feet + top - 3)
+
+
+def test_charge_label_shows_endless_spells_and_real_nuke_charges() -> None:
+    from src.hud import charge_label
+    from src.spells import CATALOG
+
+    assert charge_label(CATALOG["funke"], 0, True) is None
+    assert charge_label(CATALOG["schwarzes_loch"], 2, False) == "2"
+    assert charge_label(CATALOG["schwarzes_loch"], 2, True) == "∞"
+    assert charge_label(CATALOG["atombombe"], 0, True) == "0"
+
+
+def test_kruemelreich_is_horizontal_with_a_low_kitchen_and_reachable_anchor() -> None:
+    """The kitchen is a low strip broken up by furniture, the colony lies below it, and the
+    anchor point stays reachable (playtest 2026-12-09: one open hall, one bomb, done)."""
+    from src.materials import BLOCKS_BODY
+    from src.native import byte_view, reachable
+    from src.player import PLAYER_HEIGHT, PLAYER_WIDTH
+    from src.run import Run
+    from src.universes.catalog import ALL_UNIVERSES
+    from src.universes.features import KITCHEN_HIGH
+
+    blocking = [int(b) for b in BLOCKS_BODY]
+    box = (PLAYER_WIDTH + 2, PLAYER_HEIGHT + 2)
+    for seed in (1, 2, 3, 4, 5):
+        run = Run(seed=seed)
+        run.start_multiverse_run()
+        run.enter_universe(ALL_UNIVERSES["kruemelreich"])
+        w, level = run.world, run.level
+        assert w.width > w.height
+        floor = int(w.height * 0.42)
+        longest = 0
+        for y in range(floor - KITCHEN_HIGH + 2, floor - 2):
+            span = 0
+            for x in range(w.width):
+                span = span + 1 if w.get(x, y) == mat.AIR else 0
+                longest = max(longest, span)
+        assert longest <= w.width * 0.45, (seed, longest)
+        assert level.spawn[1] < floor < level.exit[1]  # start in the kitchen, anchor below
+        goal = (level.exit[0] - PLAYER_WIDTH // 2, level.exit[1] - PLAYER_HEIGHT // 2)
+        start = (level.spawn[0] - 1, level.spawn[1] - 2)
+        found, _ = reachable(byte_view(w.grid), w.width, w.height, blocking, box, start, goal)
+        assert found, seed
+
+
+def test_workshop_is_a_shop_with_a_visible_bonus_and_few_side_stations() -> None:
+    """Like Noita's Holy Mountain: wares on pedestals, three bonuses to choose from, the
+    portal; besides that only archive and fabricator (playtest 2026-12-09)."""
+    from src.run import Run
+    from src.workshop import SPELL_PEDESTALS, STATIONS, WAND_PEDESTALS
+
+    side = set(STATIONS) - {"ws_portal", "ws_liege"}
+    assert side == {"ws_archiv", "ws_fabrikator"}
+    run = Run(seed=3)
+    run.start_multiverse_run()
+    if not run.in_workshop:
+        run.enter_workshop()
+    spells = [p for p in run.pickups if p.block is not None and p.price]
+    wands = [p for p in run.pickups if p.wand is not None and p.price]
+    bonuses = [p for p in run.pickups if p.perk is not None]
+    assert len(spells) == len(SPELL_PEDESTALS) and len(wands) == len(WAND_PEDESTALS)
+    assert len(bonuses) == 3 and all(p.seen for p in bonuses)

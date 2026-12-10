@@ -11,8 +11,63 @@ from src.world import World
 
 TOXIC_BORDER_DPS = 18.0
 BORDER_ZONE_WIDTH = 24
+# plan "Verbesserungen" 2026-12: parallel worlds on foot, as in Noita
+BORDER_GATE = 6  # px from the world edge at which the player crosses over
+GATE_HEIGHT = 22  # px of the tunnel carved to each world edge
+GATE_OPENING = 8  # free cells a cave row needs to count as the tunnel's other end
 PARALLEL_HP_MULTIPLIER = 1.5
 PARALLEL_LOOT_BONUS = 1.5
+
+
+def carve_border_gates(world: World) -> dict[int, tuple[int, int]]:
+    """Carve a tunnel from the cave nearest to each side edge out to the world's frame.
+
+    Returns ``{-1: (x, y), 1: (x, y)}``: the floor point of each tunnel just inside the
+    border zone (west and east), where a player arriving from that side stands.
+    """
+    from src.materials import KIND, LIQUID
+    from src.world import BORDER
+
+    w, h = world.width, world.height
+    grid = world.grid
+    opening = bytes(GATE_OPENING)  # AIR is 0
+    found: dict[int, list[tuple[int, int, int]]] = {-1: [], 1: []}  # (distance, end, y)
+    for y in range(max(GATE_HEIGHT + BORDER + 2, h * 15 // 100), h * 85 // 100, 4):
+        row = bytes(grid[y * w : (y + 1) * w])
+        left = row.find(opening, BORDER)
+        if left > 0:
+            found[-1].append((left, left, y))
+        right = row.rfind(opening, 0, w - BORDER)
+        if right > 0:
+            found[1].append((w - right, right + GATE_OPENING, y))
+    liquids = bytes(m for m in range(len(KIND)) if KIND[m] == LIQUID)
+
+    def span(side: int, end: int) -> tuple[int, int]:
+        stand = BORDER_ZONE_WIDTH + 10 if side < 0 else w - BORDER_ZONE_WIDTH - 10
+        # the tunnel always reaches past the arrival point
+        return (BORDER, max(end, stand + 16)) if side < 0 else (min(end, stand - 16), w - BORDER)
+
+    def dry(x0: int, x1: int, y: int) -> bool:
+        """No liquid in or around the tunnel: it must not drain a lake or an air bell."""
+        for yy in range(y - GATE_HEIGHT - 1, min(h, y + 3)):
+            cells = set(grid[yy * w + max(0, x0 - 2) : yy * w + min(w, x1 + 2)])
+            if cells.intersection(liquids):
+                return False
+        return True
+
+    gates: dict[int, tuple[int, int]] = {}
+    air = bytes(1)
+    for side in (-1, 1):
+        candidates = sorted(found[side])
+        choice = next((c for c in candidates if dry(*span(side, c[1]), c[2])), None)
+        end, y = (choice[1], choice[2]) if choice else (w // 2, h // 2)
+        stand = BORDER_ZONE_WIDTH + 10 if side < 0 else w - BORDER_ZONE_WIDTH - 10
+        x0, x1 = span(side, end)
+        for yy in range(y - GATE_HEIGHT + 1, y + 1):
+            grid[yy * w + x0 : yy * w + x1] = air * (x1 - x0)
+        gates[side] = (stand, y)
+    world.wake_all()
+    return gates
 
 
 @dataclass(frozen=True)

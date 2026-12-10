@@ -412,4 +412,5 @@ def _spec_of(wand: Wand) -> WandSpec:
         casts=spec.casts,
         shuffle=spec.shuffle,
         capacity=wand.capacity,
+        always_cast=spec.always_cast,
     )

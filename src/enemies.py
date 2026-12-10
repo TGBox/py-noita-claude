@@ -720,7 +720,9 @@ class Creature(Body):
         left, top, right, bottom = box
         if self.facing < 0:  # the sheet is drawn mirrored
             left, right = -right, -left
-        cx, feet = self.x + self.width / 2, self.y + self.height
+        from src.procbody import rig_lift
+
+        cx, feet = self.x + self.width / 2, self.y + self.height - rig_lift(self.spec.key)
         return cx + left <= px < cx + right and feet + top <= py < feet + bottom
 
     def __init__(self, spec: CreatureSpec, x: int, y: int, rng: random.Random) -> None:

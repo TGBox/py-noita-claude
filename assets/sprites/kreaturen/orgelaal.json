@@ -45,7 +45,7 @@
     },
     "swim": {
       "row": 5,
-      "frames": 4,
+      "frames": 2,
       "fps": 8.0,
       "loop": true,
       "next_anim": "idle"

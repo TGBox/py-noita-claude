@@ -86,6 +86,7 @@ class Block:
     trail: str | None = None  # material key left along the flight path
     spread_bonus: float = 0.0  # random aim deviation in radians
     recharge_bonus: float = 0.0  # seconds added to the wand's recharge (negative = faster)
+    burn_bonus: float = 0.0  # extra share of damage against burning creatures
     # Nerv (trigger)
     trigger: Trigger | None = None
     # Sekret (payload)
@@ -110,6 +111,16 @@ class Block:
     matter_eater: int = 0
     trigger_bounces: int = 0
     contagion_delay: float = 0.0
+    # Plan "Verbesserungen" 2026-12: flight paths and hit effects of the new modifiers
+    path: str = ""  # "orbit" (circles its start), "spiral" (corkscrew), "pingpong" (returns)
+    phasing: bool = False  # flies through walls in short pulses
+    short_homing: bool = False  # strong homing on the nearest creature in short range
+    chain_bonus: int = 0  # extra leaps to further creatures on a hit
+    wet_bonus: float = 0.0  # extra share of damage against wet creatures
+    charged_bonus: float = 0.0  # extra share of damage against electrically charged ones
+    bone_shards: int = 0  # small bone shards burst onward from a hit
+    burn_factor: float = 1.0  # creatures set on fire burn this much longer
+    end_pool: bool = False  # leaves a burning pool of oil where it ends
 
 
 BLOCKS: tuple[Block, ...] = (
@@ -624,10 +635,57 @@ NOITA_BLOCKS: tuple[Block, ...] = (
         convert="atombombe", rarity=0.15,
         always_limited=True,
     ),
+    # Playtest 2026-12-09: more of Noita's spells for bone and ember builds (one spell,
+    # many modifiers)
+    Block(
+        "knochenraspel", "Knochenraspel", Category.FORM, mana=1, cast_delay=-0.17,
+        recharge_bonus=-0.17,
+        description_de="Eine Raspel aus Knochen: kaum Reichweite, schleift Wände ab und "
+        "macht die Waffe schneller.",
+        damage=7, speed=300, lifetime=0.06, digs=2,
+    ),
+    Block(
+        "glutpfeil", "Glutpfeil", Category.FORM, mana=14, cast_delay=0.08,
+        description_de="Ein schneller Pfeil aus Glut, der Getroffene anzündet.",
+        damage=10, speed=560, gravity=60, lifetime=0.9, splash=2, default_material="fire",
+        ignites=True,
+    ),
+    Block(
+        "glutlanze", "Glutlanze", Category.FORM, mana=45, cast_delay=0.3,
+        description_de="Eine glühende Lanze: durchschlägt alles und zieht Feuer hinter sich her.",
+        damage=30, speed=700, lifetime=0.6, pierce=True, trail="fire", light=30.0,
+        rarity=0.5, rarity_tier=2,
+    ),
+    Block(
+        "glutschrot", "Glutschrot", Category.FORM, mana=18, cast_delay=0.15,
+        description_de="Sechs Glutkörner auf kurze Distanz. Alles, was sie treffen, brennt.",
+        damage=3, speed=520, lifetime=0.4, splash=1, pellets=6, default_material="fire",
+        ignites=True,
+    ),
+    Block(
+        "glutladung", "Glutladung", Category.MODIFIER, mana=12,
+        description_de="Nächstes Geschoss: +4 Schaden, eine Feuerexplosion am Ende, "
+        "Getroffene brennen.",
+        damage_bonus=4.0, blast_bonus=6, ignites=True,
+    ),
+    Block(
+        "brandopfer", "Brandopfer", Category.MODIFIER, mana=10,
+        description_de="Nächstes Geschoss: doppelter Schaden gegen Brennende.",
+        burn_bonus=1.0, rarity=0.6, rarity_tier=2,
+    ),
+    Block(
+        "knochenmark", "Knochenmark", Category.MODIFIER, mana=14, cast_delay=0.15,
+        description_de="Nächstes Geschoss: +12 Schaden, die Waffe braucht etwas länger.",
+        damage_bonus=12.0,
+    ),
 )  # fmt: skip
 from src.weapon_parts_expansion import EXPANSION_BLOCK_KEYS, build_expansion_blocks
 
 BLOCKS = BLOCKS + NOITA_BLOCKS + build_expansion_blocks(Block, Category, Trigger)
+
+from src.spells_plus import PLUS_TIER2_KEYS, build_plus_blocks
+
+BLOCKS = BLOCKS + build_plus_blocks(BLOCKS, Block, Category, Trigger)
 
 TIER3_BLOCKS: frozenset[str] = frozenset(
     {
@@ -651,6 +709,8 @@ TIER3_BLOCKS: frozenset[str] = frozenset(
 def _tier(block: Block) -> int:
     if block.key in TIER3_BLOCKS:
         return 3
+    if block.key in PLUS_TIER2_KEYS:
+        return 2
     if block in NOITA_BLOCKS:
         return 2 if block.mana >= 30 else 1
     return 1

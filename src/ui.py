@@ -476,9 +476,23 @@ def wand_bars(
             marker = other_fill
         text(screen, label, (x, y), 14, DIM)
         bar(screen, (x + label_width, y + 4, bar_width, 7), fill, (176, 70, 70), marker=marker)
-        text(screen, shown, (x + label_width + bar_width + 6, y), 14, color)
+        shown_rect = text(screen, shown, (x + label_width + bar_width + 6, y), 14, color)
+        if other_values is not None:
+            compare_arrow(screen, (shown_rect.right + 6, y + 8), verdict, 4)
         y += row
     return y
+
+
+def compare_arrow(screen: pygame.Surface, center: tuple[int, int], verdict: int, size: int) -> None:
+    """Green arrow up (better), red arrow down (worse), nothing when equal."""
+    if verdict == 0:
+        return
+    cx, cy = center
+    if verdict > 0:
+        points = [(cx, cy - size), (cx - size, cy + size - 1), (cx + size, cy + size - 1)]
+    else:
+        points = [(cx, cy + size), (cx - size, cy - size + 1), (cx + size, cy - size + 1)]
+    pygame.draw.polygon(screen, GOOD if verdict > 0 else BAD, points)
 
 
 def format_klonita_backpack_hud(backpack: object) -> list[str]:

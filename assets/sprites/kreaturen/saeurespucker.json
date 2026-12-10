@@ -44,18 +44,5 @@
       "next_anim": "idle"
     }
   },
-  "glow": [
-    {
-      "offset": [
-        10,
-        10
-      ],
-      "color": [
-        184,
-        255,
-        122
-      ],
-      "radius": 12
-    }
-  ]
+  "glow": []
 }
