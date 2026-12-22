@@ -29,6 +29,7 @@ Jedes Universum ist eine Datendatei (`src/universes/<key>.py` oder JSON) mit all
 - **Regel:** `rule_living_walls` – Fleisch wächst langsam in Löcher nach; Wände bluten bei Treffern.
 - **Form:** Quadrat, 2048×1536. **Licht:** 0,28.
 - **Teilgebiete:** Schlund (Fleisch, Zähne), Magen (Säurebecken, Talg), Knochenmark (Knochen, Zahnschmelz).
+- **Grundriss (Dezember 2026):** Drei Organe übereinander. Oben der Schlund mit Zahnreihen und baumdicken Reißzähnen, in der Mitte der Magen mit bis zu zwei Säureseen zwischen Zotten, unten das Knochenmark mit Knochensäulen und der runden Knochenhalle.
 - **Materialien:** übernimmt den bisherigen Biohorror-Satz, höchstens 10 (Engine-Grenze, Kapitel 02). Auswahl: Fleisch, Knochen, Zahnschmelz, Blut, Magensäure, Wucherung, Sporen, Talg, Schorf, Glutblut. Entfallen (oder später in „Fleischwelt (Spätstadium)“): Schleim, Eiter, Sehnen, Nervenstrom, Knochenstaub (ersetzt durch Grundmaterial Sand), Rauch/Feuer (Grundmaterialien).
 - **Teilpalette:** #561E26 #86303A #B85060 #9A8A70 #CEDAE2 #8CC428 #A480A0 #C4AE76
 - **Einheimische:** Fleischmade (Kap. 05, `fleischmade`), Blutegel (`blutegel`), Säurespucker (`saeurespucker`), Zottenwurm (`zottenwurm`). **Unter-Zwischenboss:** Pfützenwurm (`pfuetzenwurm`).
@@ -46,6 +47,7 @@ Jedes Universum ist eine Datendatei (`src/universes/<key>.py` oder JSON) mit all
 - **Form:** Breit, 3072×1024: endlose Regalreihen, Treppen aus Aktenordnern, Rohrpost-Schächte.
 - **Licht:** 0,55, kaltes Neonlicht (bläulich).
 - **Teilgebiete:** Registratur (dichte Regale), Großraumbüro (offene Flächen, Schreibtische als Plattformen), Archivkeller (dunkel, Tintenseen).
+- **Grundriss (Dezember 2026):** Drei Ebenen übereinander. Oben die Registratur (Start) mit Regalen, Hängeregistern und Papierlawinen, darüber ein Kriechgang mit drei Aktenschränken. In der Mitte das Großraumbüro mit dem Sitzungssaal, unten der Archivkeller mit dem Ankerpunkt. Treppenhäuser versetzt (rechts ins Büro, links in den Keller), zwei Rohrpost-Schächte als Abkürzung.
 - **Materialien:**
 
 | Schlüssel | Name | Art | Härte | Farbe | Wirkung |
@@ -74,6 +76,7 @@ Jedes Universum ist eine Datendatei (`src/universes/<key>.py` oder JSON) mit all
 - **Form:** Inseln, 2560×1280: schwebende Glibber-Inseln über einem Brausesirup-Meer.
 - **Licht:** 0,6, warm-bunt.
 - **Teilgebiete:** Gelee-Hügel, Sirupküste, Kaugummi-Höhlen.
+- **Grundriss (Dezember 2026):** Von links nach rechts: Startinsel, Gelee-Schüssel in der Mitte, Ankerpunkt weit rechts. Zapfen aus Zuckerguss und Glibber hängen von den Inseln und geben Deckung.
 - **Materialien:**
 
 | Schlüssel | Name | Art | Härte | Farbe | Wirkung |
@@ -127,6 +130,7 @@ Jedes Universum ist eine Datendatei (`src/universes/<key>.py` oder JSON) mit all
 - **Form:** Quadrat, 2048×1536: Höhlenclub mit Tanzflächen-Kavernen, Lautsprechertürmen aus Pilzhüten.
 - **Licht:** 0,15 Grundlicht, stark farbige Leuchtsporen.
 - **Teilgebiete:** Tanzfläche (offen, Lichtorgeln), Hinterzimmer (enge Gänge, Diebe), Lautsprechertürme (vertikal).
+- **Grundriss (Dezember 2026):** Oben der Pilzwald (Start), in der Mitte der Klub als niedriger Streifen mit Lautsprechertürmen, Bars, Hängepilzen und der Hauptbühne, unten der Keller mit Hinterzimmern und Ankerpunkt. Eingang rechts, zwei Treppen in den Keller.
 - **Materialien:**
 
 | Schlüssel | Name | Art | Härte | Farbe | Wirkung |
@@ -152,6 +156,7 @@ Jedes Universum ist eine Datendatei (`src/universes/<key>.py` oder JSON) mit all
 - **Form:** Hoch, 1280×2560: ein versunkener Turm, oben Luftblasen-Kapellen, unten Krypta.
 - **Licht:** 0,35, grünlich, Kerzen als Lichtpunkte.
 - **Teilgebiete:** Glockenturm (oben, trocken), Kirchenschiff (geflutet), Krypta (dunkel, Strömung).
+- **Grundriss (Dezember 2026):** Oben der trockene Kreuzgang mit Bögen, Gräbern und Buntglas, darüber eine Empore und in der Mitte der Glockenturm. Zwei Brunnenschächte führen in die geflutete Abtei mit Säulen, Kirchenschiff und Krypta.
 - **Materialien:**
 
 | Schlüssel | Name | Art | Härte | Farbe | Wirkung |

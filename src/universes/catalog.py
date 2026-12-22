@@ -60,7 +60,7 @@ UNIVERSES: tuple[Universe, ...] = (
         rule="rule_paperwork", shape="breit", ambient=0.55, material_set="aktenhalde",
         regions=(
             Region("registratur", "Registratur"), Region("grossraumbuero", "Großraumbüro"),
-            Region("archivkeller", "Archivkeller"),
+            Region("archivkeller", "Archivkeller", (("ambient", 0.25),)),
         ),
         natives=("aktenfresser", "stempler", "paragraphenreiter", "kaffeegolem"),
         event="pruefung",

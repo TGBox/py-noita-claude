@@ -159,7 +159,8 @@ def _perch(c: _Cells, x: int, y: int, r: int, ledge: int) -> None:
 
 
 def _shape_fleischwelt(c: _Cells, rng: random.Random) -> dict[str, Any]:
-    """Schlund: rows of enamel teeth on the cave ceilings and floors of the upper third."""
+    """One organ per storey: the Schlund with rows of teeth and fangs as gates, the Magen
+    with acid lakes between villi, the Knochenmark with bone columns and the round hall."""
     enamel = _id("enamel")
     band = c.h // 3
     for x, y in c.ceilings(0, 0, c.w, band, step=7):
@@ -180,21 +181,33 @@ def _shape_fleischwelt(c: _Cells, rng: random.Random) -> dict[str, Any]:
 
     state: dict[str, Any] = {"caches": []}
     bone, flesh = _id("bone"), _id("flesh")
-    for _ in range(120):  # Magen: the stomach lake (flood pours the acid)
+    for attempt in range(1500):  # Magen: the stomach lakes (flood pours the acid)
         rx, ry = rng.randint(90, 120), rng.randint(38, 48)
         cx = rng.randint(rx + 30, c.w - rx - 30)
         cy = rng.randint(int(c.h * 0.42), int(c.h * 0.6))
         if not clear(cx, cy, rx):
+            continue
+        rim = [  # the basin must be tight: no cave or shaft right under the acid
+            (cx + round((rx + 5) * math.cos(a / 24 * math.pi)),
+             cy + 8 + round((ry - 2) * math.sin(a / 24 * math.pi)))
+            for a in range(25)
+        ]  # fmt: skip
+        if not all(c.solid(x, y) for x, y in rim):
+            continue
+        # it widens a cave of the storey; a sealed bubble only if nothing else fits at all
+        above = [c.air(x, cy - dy) for dy in (4, 14, 24) for x in range(cx - rx, cx + rx, 12)]
+        if sum(above) < len(above) * 0.3 and (attempt < 1200 or state.get("lakes")):
             continue
         c.ellipse(cx, cy, rx, ry, mat.AIR)
         for x in range(cx - rx + 24, cx + rx - 30, 36):  # rib stones across the acid
             if abs(x + 6 - cx) > 22:
                 c.rect(x, cy + 6, x + 12, cy + 9, bone)
         c.rect(cx - 9, cy + 4, cx + 9, cy + ry, bone, only={mat.AIR})  # islet with the cache
-        state["lake"] = (cx, cy, rx, ry)
+        state.setdefault("lakes", []).append((cx, cy, rx, ry))
         state["caches"].append((cx, cy + 2))
         avoid.append((cx, cy, rx + 30))
-        break
+        if len(state["lakes"]) == STOMACH_LAKES:
+            break
     spawn = c.keep[0][:2] if c.keep else (c.w // 2, 0)
     for _ in range(200):  # Knochenmark: the round bone hall of the mid-boss
         r = BONE_HALL_RADIUS
@@ -215,8 +228,33 @@ def _shape_fleischwelt(c: _Cells, rng: random.Random) -> dict[str, Any]:
             far = edge + side * reach
             c.rect(min(edge, far), floor - 24, max(edge, far) + 1, floor, mat.AIR)
         state["mid_arena"] = (cx - r + 8, floor - 60, cx + r - 8, floor)
+        avoid.append((cx, cy, r + 30))
         break
+    rects = [(ax - r, ay - r, ax + r, ay + r) for ax, ay, r in avoid]
+
+    def fang(c: _Cells, rng: random.Random, x: int, root: int, reach: int, way: int) -> None:
+        for k in range(-8, reach):  # a canine as thick as a tree, one to climb over
+            half = max(1, round((reach - k) * 0.24))
+            for dx in range(-half, half + 1):
+                if c.air(x + dx, root + k * way):
+                    c.put(x + dx, root + k * way, enamel)
+
+    def villus(c: _Cells, rng: random.Random, x: int, root: int, reach: int, way: int) -> None:
+        for dx in (-9, 0, 9):
+            _pillar(c, x + dx, root, reach - abs(dx), way, 5, flesh)
+
+    def marrow(c: _Cells, rng: random.Random, x: int, root: int, reach: int, way: int) -> None:
+        _pillar(c, x, root, reach, way, 7, bone)  # a bone column, soft inside
+        _pillar(c, x, root, reach - 5, way, 3, flesh)
+        c.rect(x - 11, root - 2, x + 12, root + 3, bone, only={mat.AIR})
+
+    _furnish_caves(c, rng, 0, band, (85, 125), fang, rects)
+    _furnish_caves(c, rng, band, c.h * 2 // 3, (75, 110), villus, rects)
+    _furnish_caves(c, rng, c.h * 2 // 3, c.h, (75, 110), marrow, rects)
     return state
+
+
+STOMACH_LAKES = 2  # Fleischwelt: acid lakes in the middle storey
 
 
 BONE_HALL_RADIUS = 52  # Fleischwelt: the mid-boss's round bone hall
@@ -232,26 +270,385 @@ def _tooth(c: _Cells, x: int, y: int, direction: int, length: int, value: int) -
 
 
 def _shape_aktenhalde(c: _Cells, rng: random.Random) -> dict[str, Any]:
-    """Registratur, Grossraumbuero and Archivkeller (bible 03) on top of the paper caves.
+    """Three storeys, one per region, walked from left to right and back (same idea as the
+    Kruemelreich, playtest 2026-12-09):
 
-    - Registratur (left third): shelf boards across the open caves, loaded with stacks of
-      files (burnable cover and fuel).
-    - Grossraumbuero (middle third): the Sitzungssaal, a flat hall with conference tables
-      and galleries (the mid-boss arena), and desks on the cave floors around it.
-    - Two Rohrpost shafts between the thirds: fast ways up and down with rest ledges.
-    - Aktenschraenke everywhere: small lockers in the walls behind a paper door (burn or
-      dig it open); the caller puts loot into ``state["caches"]``.
+    - Registratur (top, start): a low aisle between filing shelves, hanging registers and
+      paper avalanches; above it a narrow service crawl with filing cabinets full of loot.
+    - Grossraumbuero (middle): cubicle walls, copiers and desks; the Sitzungssaal in its
+      middle is the mid-boss arena.
+    - Archivkeller (bottom): the organism's own caves, dark, with shelf boards and ink
+      lakes (``flood``); the anchor point lies here.
+
+    Stairwells are staggered (right half down to the office, left half down to the cellar);
+    two Rohrpost shafts are the quick way. Aktenschraenke hide loot behind paper doors.
     """
-    board, paper = _id("aktendeckel"), _id("papier")
+    board, paper, ink = _id("aktendeckel"), _id("papier"), _id("tintenpapier")
     third = c.w // 3
-    hall = _conference_hall(c, rng, third + 26, 2 * third - 26, board, paper)
-    for x in (third, 2 * third):
-        _tube(c, x + rng.randint(-8, 8), c.h // 9, c.h - c.h // 9, board, avoid=hall)
-    for y in range(c.h // 8, c.h - 20, 34):
-        x = BORDER
-        while x < third - 12:
-            length, gap = rng.randint(18, 28), rng.randint(12, 18)
-            probes = (x, x + length // 2)
+    spawn = c.keep[0] if c.keep else (BORDER + 60, int(c.h * 0.3), 14)
+    floor = spawn[1] + 9  # right under the feet of the starting player
+    top = max(BORDER + 96, floor - REGISTRY_HIGH)
+    office = floor + int((c.h - floor) * 0.45)
+    office_top = office - OFFICE_HIGH
+    state: dict[str, Any] = {"storeys": ((top, floor), (office_top, office))}
+
+    # solid paper instead of the caves of the two upper storeys (the cellar keeps its own)
+    pad = _save_lump(c, spawn[:2], 16, 16)
+    _fill_band(c, BORDER, office + 10, paper, (floor + FLOOR_THICK + office_top) // 2, state)
+
+    margin = BORDER + 24
+    for y0, y1 in state["storeys"]:
+        c.rect(margin, y0, c.w - margin, y1, mat.AIR)
+        c.rect(BORDER, y1, c.w - BORDER, y1 + FLOOR_THICK, board)
+    _restore_lump(c, pad)
+
+    left = c.w // 2 - HALL_SIZE[0] // 2 + rng.randint(-24, 24)
+    hall = _conference_hall(c, rng, left, office - HALL_SIZE[1], office_top, board, paper)
+    state["mid_arena"] = hall
+    shafts = [x + rng.randint(-8, 8) for x in (third, 2 * third)]
+    down = rng.randint(int(c.w * 0.72), int(c.w * 0.82))  # Registratur -> Grossraumbuero
+    cellar = _stairwell_spot(c, int(c.w * 0.12), int(c.w * 0.26), office + FLOOR_THICK)
+
+    # furniture first, then the ways through it: a shaft is never blocked by a shelf
+    ways = [(x - 16, x + 16) for x in shafts]
+    _furnish(c, rng, _registry_piece, spawn[0] + rng.randint(45, 65), c.w - margin - 40,
+             top, floor, [*ways, (down - 24, down + 24)])  # fmt: skip
+    office_ways = [*ways, (cellar - 24, cellar + 24), (down - 30, down + 30)]
+    office_ways.append((hall[0] - 34, hall[2] + 34))
+    _furnish(c, rng, _office_piece, margin + 30, c.w - margin - 40,
+             office_top, office, office_ways)  # fmt: skip
+    caches = _service_crawl(c, rng, top, spawn[0], [*shafts, down], board, paper)
+    for x in shafts:
+        _tube(c, x, c.h // 9, c.h - c.h // 9, board, avoid=hall)
+    c.rect(down - STAIR_WIDE // 2, floor, down + STAIR_WIDE // 2, office_top, mat.AIR)
+    _landings(c, down, floor, office_top, board)
+    _shelf_boards(c, rng, office + 40, c.h - 20, board, paper)
+    _open_cellar(c, cellar, office + FLOOR_THICK + 10)
+    _stairs_down(c, cellar, office, office + FLOOR_THICK + 10)
+
+    _desks(c, rng, (margin, office - 2, c.w - margin, office + 1), board, paper, hall)
+    state["pads"] = _stamp_pads(c, rng, office, [*office_ways, hall[0::2]], ink)
+    state["caches"] = caches + _lockers(c, rng, board, paper, hall)
+    return state
+
+
+REGISTRY_HIGH = 118  # Aktenhalde: height of the aisle between the filing shelves
+OFFICE_HIGH = 104  # Aktenhalde: height of the open-plan office
+FLOOR_THICK = 6  # cardboard floors of both storeys
+CRAWL_ABOVE, CRAWL_HIGH = 26, 28  # service crawl: wall between it and the aisle, height
+STAIR_WIDE = 32  # stairwells between the storeys
+CELLAR_SHAFT_MAX = 190  # the cellar stairwell digs at most this far down to the caves
+PIECE_REACH = 0.62  # share of a storey's height a standing or hanging piece covers
+VAULT_LUMP = (56, 36)  # half size of the treasure vault with its shell
+HALL_SIZE = (208, 62)  # Sitzungssaal interior (cells): well below one screen (640 x 360)
+GLAZE_STONES = 18  # Glibbria: sugar-glaze stepping stones between the islands
+TUBE_WIDTH = 14  # Rohrpost shaft interior
+LOCKER_SIZE = (14, 10)  # Aktenschrank interior
+LOCKERS = 5  # hidden in the walls, besides the three cabinets in the service crawl
+# Aktenhalde "Brandabschnitte": ink-paper lines cut the paper into sections (cells)
+FIREBREAK_CELL = (160, 120)
+FIREBREAK_THICKNESS = 3
+
+
+def _furnish(
+    c: _Cells, rng: random.Random, piece: Any, x: int, end: int, top: int, floor: int,
+    ways: list[tuple[int, int]],
+) -> None:  # fmt: skip
+    """Line a storey with pieces, in turn standing and hanging, so nobody sees (or bombs)
+    from one end to the other. ``ways`` (x ranges of shafts and halls) stay free."""
+    hanging = False
+    while x < end:
+        wide = rng.randint(*PIECE_WIDE)
+        blocked = next((b for a, b in ways if x < b and a < x + wide), None)
+        if blocked is not None:
+            x = blocked
+            continue
+        if x + wide > end:
+            return
+        piece(c, rng, x, x + wide, top, floor, hanging)
+        hanging = not hanging
+        x += wide + rng.randint(*PIECE_GAP)
+
+
+PIECE_WIDE = (38, 62)
+PIECE_GAP = (30, 52)  # room to stand, land and fight between two pieces
+
+
+def _file_shelf(c: _Cells, rng: random.Random, x0: int, y0: int, x1: int, y1: int) -> None:
+    """A filing shelf: cardboard frame and boards, upright files of uneven height between
+    them. The gaps above the files keep the fire hopping from board to board."""
+    board, files = _id("aktendeckel"), (_id("papier"), _id("papier"), _id("tintenpapier"))
+    c.rect(x0, y0, x1, y1, mat.AIR)
+    for wall in (x0, x1 - 2):
+        c.rect(wall, y0, wall + 2, y1, board)
+    c.rect(x0, y0, x1, y0 + 2, board)
+    shelf = y1
+    while shelf - y0 >= 10:
+        c.rect(x0, shelf - 2, x1, shelf, board)
+        room = min(SHELF_STEP, shelf - y0) - 4
+        x = x0 + 2
+        while x < x1 - 2:
+            wide = min(rng.randint(3, 6), x1 - 2 - x)
+            if rng.random() < 0.85:
+                high = rng.randint(max(2, room - 5), max(2, room - 1))
+                c.rect(x, shelf - 2 - high, x + wide, shelf - 2, rng.choice(files))
+            x += wide
+        shelf -= SHELF_STEP
+
+
+SHELF_STEP = 14  # height of one shelf compartment
+
+
+def _registry_piece(
+    c: _Cells, rng: random.Random, x0: int, x1: int, top: int, floor: int, hanging: bool
+) -> None:
+    """Registratur: shelves on the floor or on legs, avalanches of paper; hanging registers."""
+    board, paper = _id("aktendeckel"), _id("papier")
+    reach = int((floor - top) * PIECE_REACH)
+    if hanging:
+        _file_shelf(c, rng, x0, top, x1, top + reach)
+        return
+    kind = rng.choice(("shelf", "shelf", "legs", "avalanche"))
+    if kind == "avalanche":
+        half = (x1 - x0) // 2
+        c.ellipse(x0 + half, floor, half, reach, paper, only={mat.AIR})
+    elif kind == "legs":  # walk under it or over it
+        _file_shelf(c, rng, x0, floor - reach, x1, floor - LEG_ROOM)
+        for leg in (x0, x1 - 3):
+            c.rect(leg, floor - LEG_ROOM, leg + 3, floor - LEG_ROOM + 5, board)
+    else:
+        _file_shelf(c, rng, x0, floor - reach, x1, floor)
+
+
+HALL_DOOR = 36  # doorways of the Sitzungssaal: the mid-boss stays, the player walks in
+DESKS = 9  # free-standing desks in the office, besides the ones in the cubicles
+LEG_ROOM = 27  # headroom under a shelf on legs (the player is 18 cells tall)
+
+
+def _office_piece(
+    c: _Cells, rng: random.Random, x0: int, x1: int, top: int, floor: int, hanging: bool
+) -> None:
+    """Grossraumbuero: cubicle walls, copiers with paper piles; hanging cabinets, lamps."""
+    board, paper = _id("aktendeckel"), _id("papier")
+    reach = int((floor - top) * PIECE_REACH)
+    mid = (x0 + x1) // 2
+    if hanging:
+        if rng.random() < 0.6:
+            _file_shelf(c, rng, x0, top, x1, top + reach)
+            return
+        c.rect(mid - 3, top, mid + 3, top + reach - 6, board)  # a thick lamp post
+        c.rect(x0, top + reach - 6, x1, top + reach, board)
+        return
+    if rng.random() < 0.6:  # a cubicle: two walls, a desk in between
+        for wall in (x0, x1 - 4):
+            c.rect(wall, floor - reach, wall + 4, floor, board)
+        c.rect(x0 + 4, floor - 12, x1 - 4, floor - 10, board)
+        c.rect(mid - 5, floor - 12 - rng.randint(4, 9), mid + 5, floor - 12, paper)
+        return
+    high = rng.randint(30, 38)  # the copier, buried under its own output
+    c.rect(x0, floor - high, x1, floor, board)
+    c.rect(x0 + 4, floor - high + 6, x1 - 4, floor - 8, _id("tintenpapier"))
+    c.ellipse(mid, floor - high, (x1 - x0) // 2 - 2, reach - high, paper, only={mat.AIR})
+
+
+def _service_crawl(
+    c: _Cells, rng: random.Random, top: int, spawn_x: int, avoid: list[int],
+    board: int, paper: int,
+) -> list[tuple[int, int]]:  # fmt: skip
+    """The side route above the Registratur: a crawl space reached through three hatches,
+    with a filing cabinet (loot behind a paper door) in each of its three nooks."""
+    floor = top - CRAWL_ABOVE
+    roof = floor - CRAWL_HIGH
+    x0, x1 = int(c.w * 0.14), int(c.w * 0.94)
+    c.rect(x0, roof, x1, floor, mat.AIR)
+    c.rect(x0, floor, x1, floor + 3, board)
+    part = (x1 - x0) // 3
+    caches = []
+    wide, high = LOCKER_SIZE
+    for i in range(3):
+        lo = x0 + i * part
+        spots = [x for x in range(lo + 30, lo + part - 30) if all(abs(x - a) > 40 for a in avoid)]
+        hatch = rng.choice([x for x in spots if abs(x - spawn_x) > 60] or spots)
+        c.rect(hatch - 12, floor, hatch + 12, top + 1, mat.AIR)
+        far = [
+            x for x in spots
+            if abs(x - hatch) > 60 and x % FIREBREAK_CELL[0] > 28  # no ink line in its door
+        ]  # fmt: skip
+        x = rng.choice(far or spots)  # left inner edge of the cabinet
+        c.rect(x - 14, roof - 18, x + wide + 14, roof, mat.AIR)  # a body fits over it
+        c.rect(x - 2, floor - high - 4, x + wide + 2, floor, board)
+        c.rect(x, floor - high - 2, x + wide, floor - 2, mat.AIR)
+        door = x - 2 if rng.random() < 0.5 else x + wide
+        c.rect(door, floor - high - 1, door + 2, floor - 2, paper)
+        caches.append((x + wide // 2, floor - 3))
+    return caches
+
+
+def _fill_band(
+    c: _Cells, y0: int, y1: int, value: int, vault_y: int, state: dict[str, Any]
+) -> None:
+    """Close the organism's caves between rows ``y0`` and ``y1`` with ``value``. A treasure
+    vault in there moves to row ``vault_y`` (thick rock between two storeys)."""
+    vault = getattr(c.level, "vault", None)
+    lump = None
+    if vault and vault[1] - VAULT_LUMP[1] < y1 and vault[1] + VAULT_LUMP[1] > y0:
+        lump = _save_lump(c, vault, *VAULT_LUMP)
+    row = bytes([value]) * (c.w - 2 * BORDER)
+    for y in range(y0, y1):
+        c.g[y * c.w + BORDER : (y + 1) * c.w - BORDER] = row
+    if lump:
+        shift = vault_y - vault[1]
+        _restore_lump(c, [(x, y + shift, cell) for x, y, cell in lump if cell != value])
+        state["vault"] = (vault[0], vault_y)
+
+
+def _stairs_down(c: _Cells, x: int, y0: int, open_from: int) -> None:
+    """A stairwell from row ``y0`` down into the first open cave below row ``open_from``."""
+    cells = range(x - STAIR_WIDE // 2, x + STAIR_WIDE // 2)
+    for y in range(y0, min(c.h - BORDER, y0 + CELLAR_SHAFT_MAX)):
+        if y > open_from and all(c.air(xx, y) for xx in cells):
+            return
+        c.rect(cells.start, y, cells.stop, y + 1, mat.AIR)
+
+
+def _stairs_up(c: _Cells, x0: int, x1: int, y: int) -> int:
+    """A stairwell from row ``y`` up into the caves above, where they lie closest between
+    ``x0`` and ``x1``. Returns its middle column."""
+    half = STAIR_WIDE // 2
+
+    def rise(x: int) -> int:
+        cells = (x - half, x, x + half - 1)
+        return next((d for d in range(1, y) if all(c.air(xx, y - d) for xx in cells)), y)
+
+    best = min(range(x0, x1, 6), key=rise)
+    c.rect(best - half, y - min(rise(best), CELLAR_SHAFT_MAX), best + half, y + 1, mat.AIR)
+    return best
+
+
+def _furnish_caves(
+    c: _Cells, rng: random.Random, y0: int, y1: int, step: tuple[int, int], piece: Any,
+    avoid: list[tuple[int, int, int, int]],
+) -> None:  # fmt: skip
+    """Set pieces into the organism's own caves between ``y0`` and ``y1``, in turn standing
+    and hanging. Each covers about half of the open height and leaves PASS_ROOM free, so it
+    breaks the view but never the way. ``piece(c, rng, x, root, reach, direction)``."""
+    hanging = False
+    x = BORDER + 60
+    while x < c.w - BORDER - 60:
+        y = y0
+        while y < y1:
+            if not c.air(x, y):
+                y += 1
+                continue
+            roof = y
+            while y < c.h - BORDER and c.air(x, y):
+                y += 1
+            high = y - roof
+            if not PASS_ROOM + 14 <= high <= CAVE_HIGH_MAX or roof <= y0 or not c.solid(x, y + 3):
+                continue  # a crack, a shaft or a hall: leave it
+            if any(_in_rect(rect, x, roof + high // 2, 34) for rect in avoid):
+                continue
+            if any(abs(x - kx) < r + 46 and roof - 20 < ky < y + 20 for kx, ky, r in c.keep):
+                continue
+            tight = _clearance(c, x, roof + high // 2, 16)  # lumpy roofs, sloping floors
+            reach = min(int(high * 0.55), tight - PASS_ROOM + (6 if hanging else 0))
+            if reach < 14:
+                continue
+            piece(c, rng, x, roof if hanging else y - 1, reach, 1 if hanging else -1)
+            hanging = not hanging
+        x += rng.randint(*step)
+
+
+def _clearance(c: _Cells, x: int, y: int, half: int) -> int:
+    """Open height around row ``y`` that all columns within ``half`` of ``x`` share."""
+    up = down = CAVE_HIGH_MAX
+    for xx in range(x - half, x + half + 1, 4):
+        up = min(up, next((d for d in range(up) if not c.air(xx, y - d)), up))
+        down = min(down, next((d for d in range(down) if not c.air(xx, y + d)), down))
+    return up + down
+
+
+PASS_ROOM = 38  # free height a piece in a cave always leaves (the player is 18 cells tall)
+CAVE_HIGH_MAX = 135  # taller open columns are shafts
+
+
+def _pillar(
+    c: _Cells, x: int, root: int, reach: int, direction: int, half: int, value: int
+) -> None:
+    """A round-ended column growing from cell (x, root) down (1) or up (-1); it reaches a
+    little into the rock so it stands on uneven ground too."""
+    for k in range(-8, reach):
+        tip = reach - k
+        wide = half if tip > half else round(math.sqrt(max(0, half * half - (half - tip) ** 2)))
+        for dx in range(-wide, wide + 1):
+            if c.air(x + dx, root + k * direction):
+                c.put(x + dx, root + k * direction, value)
+
+
+def _stairwell_spot(c: _Cells, x0: int, x1: int, y: int) -> int:
+    """The column between ``x0`` and ``x1`` where the caves lie closest below row ``y``."""
+
+    def drop(x: int) -> int:
+        cells = (x - STAIR_WIDE // 2, x, x + STAIR_WIDE // 2 - 1)
+        start = y + 10
+        return next(
+            (yy for yy in range(start, c.h - BORDER) if all(c.air(xx, yy) for xx in cells)), c.h
+        )
+
+    return min(range(x0, x1, 6), key=drop)
+
+
+def _open_cellar(c: _Cells, x: int, y: int) -> None:
+    """Make the cellar caves one connected walk from the stairwell to the anchor point. The
+    organism guaranteed that way only through the storeys that were filled in; repairing it
+    later would dig a shortcut from the office straight down to the anchor point."""
+    from src.worldgen import ensure_path  # worldgen imports the universes itself
+
+    exit_point = getattr(c.level, "exit", None)
+    cells = range(x - STAIR_WIDE // 2, x + STAIR_WIDE // 2)
+    foot = next((yy for yy in range(y, c.h - BORDER) if all(c.air(xx, yy) for xx in cells)), None)
+    if exit_point and foot is not None:
+        ensure_path(c.world, (x - 4, foot + 8), exit_point)
+
+
+def _landings(c: _Cells, x: int, y0: int, y1: int, board: int) -> None:
+    """Small ledges on alternating sides of a stairwell: rest on the way back up."""
+    half = STAIR_WIDE // 2
+    for i, y in enumerate(range(y0 + 30, y1 - 10, 30)):
+        lx = x - half if i % 2 else x + half - 9
+        c.rect(lx, y, lx + 9, y + 2, board)
+
+
+def _stamp_pads(
+    c: _Cells, rng: random.Random, floor: int, ways: list[tuple[int, int]], rim: int
+) -> list[tuple[int, int, int]]:
+    """Shallow basins in the office floor (``flood`` fills them with stamp ink to drink)."""
+    pads: list[tuple[int, int, int]] = []
+    for _ in range(300):
+        if len(pads) == 3:
+            break
+        x, half = rng.randint(60, c.w - 60), rng.randint(9, 13)
+        if any(x + half + 6 > a and x - half - 6 < b for a, b in ways):
+            continue
+        if any(abs(x - px) < 120 for px, _y, _h in pads):
+            continue
+        if not all(c.air(xx, floor - 1) for xx in range(x - half, x + half + 1)):
+            continue
+        c.rect(x - half - 2, floor, x + half + 2, floor + FLOOR_THICK, rim)
+        c.rect(x - half, floor, x + half, floor + 4, mat.AIR)
+        pads.append((x, floor, half))
+    return pads
+
+
+def _shelf_boards(
+    c: _Cells, rng: random.Random, y0: int, y1: int, board: int, paper: int
+) -> None:
+    """Shelf boards with stacks of files across the open caves of the cellar."""
+    for y in range(y0, y1, 34):
+        x = BORDER + rng.randint(0, 30)
+        while x < c.w - 40:
+            length, gap = rng.randint(18, 28), rng.randint(40, 90)
+            probes = (x, x + length // 2, x + length)
             # only where a body still fits above and below the board (a shelf across a low
             # passage would wall it off - playtest 2026-12-05, sideways caves)
             if all(c.air(xx, y + dy) for xx in probes for dy in (-24, -12, 0, 12, 24)):
@@ -260,61 +657,22 @@ def _shape_aktenhalde(c: _Cells, rng: random.Random) -> dict[str, Any]:
                     sx, wide = x + rng.randint(1, length - 7), rng.randint(3, 6)
                     c.rect(sx, y - rng.randint(3, 8), sx + wide, y, paper, only={mat.AIR})
             x += length + gap
-    _desks(c, rng, third + 12, 2 * third - 12, board, paper, hall)
-    state: dict[str, Any] = {"caches": _lockers(c, rng, board, paper, hall)}
-    if hall is not None:
-        state["mid_arena"] = hall
-    return state
-
-
-HALL_SIZE = (208, 62)  # Sitzungssaal interior (cells): well below one screen (640 x 360)
-GLAZE_STONES = 18  # Glibbria: sugar-glaze stepping stones between the islands
-TUBE_WIDTH = 14  # Rohrpost shaft interior
-LOCKER_SIZE = (14, 10)  # Aktenschrank interior
-LOCKERS = 7
-# Aktenhalde "Brandabschnitte": ink-paper lines cut the paper into sections (cells)
-FIREBREAK_CELL = (160, 120)
-FIREBREAK_THICKNESS = 3
 
 
 def _conference_hall(
-    c: _Cells, rng: random.Random, x0: int, x1: int, board: int, paper: int
-) -> tuple[int, int, int, int] | None:
-    """Carve the Sitzungssaal where the caves are most open (so it becomes a junction),
-    away from spawn and exit. Paper floor on cardboard, tables and two galleries."""
-    wide, high = min(HALL_SIZE[0], x1 - x0), HALL_SIZE[1]
-    if wide < 120:
-        return None
-    best, best_open = None, -1.0
-    for _ in range(48):
-        left = rng.randint(x0, x1 - wide)
-        top = rng.randint(c.h // 6, c.h - c.h // 6 - high)
-        cx, cy = left + wide // 2, top + high // 2
-        if any(abs(cx - kx) < wide // 2 + r + 30 and abs(cy - ky) < high // 2 + r + 30
-               for kx, ky, r in c.keep):  # fmt: skip
-            continue
-        if c.keep and math.dist((cx, cy), c.keep[0][:2]) < c.w * 0.28:
-            continue  # the mid-boss lives here: not right next to the start
-        probes = [(x, y) for y in range(top, top + high, 6) for x in range(left, left + wide, 6)]
-        cells = [c.air(x, y) for x, y in probes]
-        share = sum(cells) / len(cells)
-        # the floor should rest on rock: a hall floor hanging across a gallery cuts the
-        # sideways caves in two (playtest 2026-12-05)
-        ground = [
-            c.solid(x, top + high + 8) and c.solid(x, top + high + 24)
-            for x in range(left - 8, left + wide + 9, 6)
-        ]
-        share -= 1.0 - sum(ground) / len(ground)  # a hall over a shaft would seal it
-        if share > best_open:
-            best, best_open = (left, top), share
-    if best is None:
-        return None
-    left, top = best
+    c: _Cells, rng: random.Random, left: int, top: int, ceiling: int, board: int, paper: int
+) -> tuple[int, int, int, int]:
+    """The Sitzungssaal inside the office: a lowered ceiling and side walls with a doorway
+    make it a room of its own. Paper floor on cardboard, tables and galleries."""
+    wide, high = HALL_SIZE
     right, floor = left + wide, top + high
+    c.rect(left - 6, ceiling, right + 6, top, paper)
+    c.rect(left - 6, top - 3, right + 6, top, board)  # ceiling beam
+    for wall in (left - 6, right):
+        c.rect(wall, top, wall + 6, floor - HALL_DOOR, board)
     c.rect(left, top, right, floor, mat.AIR)
-    c.rect(left - 2, floor + 2, right + 2, floor + 5, board)  # cardboard under ...
+    c.rect(left - 2, floor + 2, right + 2, floor + FLOOR_THICK, board)  # cardboard under ...
     c.rect(left - 2, floor, right + 2, floor + 2, paper)  # ... a paper floor that can burn
-    c.rect(left - 2, top - 3, right + 2, top, board, only=_solids())  # ceiling beam
     tables = max(2, wide // 62)
     for i in range(tables):  # conference tables: hop on, fight from, hide behind
         tx = left + (i + 1) * wide // (tables + 1) + rng.randint(-6, 6)
@@ -325,8 +683,8 @@ def _conference_hall(
         if rng.random() < 0.7:  # a stack of files on the table
             sx = tx + rng.randint(-half + 2, half - 7)
             c.rect(sx, floor - 10 - rng.randint(3, 6), sx + rng.randint(3, 5), floor - 10, paper)
-    for side, gy in ((0, floor - 27), (1, floor - 27), (0, floor - 44), (1, floor - 44)):
-        length = rng.randint(34, 50) if gy == floor - 27 else rng.randint(22, 32)
+    for side, gy in ((0, floor - HALL_DOOR), (1, floor - HALL_DOOR)):
+        length = rng.randint(20, 28)  # ends before the first table: the way in stays open
         gx = left if side == 0 else right - length
         c.rect(gx, gy, gx + length, gy + 2, board)  # galleries along both walls
     return (left, top, right, floor)
@@ -360,20 +718,22 @@ def _tube(
         c.rect(x - half, y, x + half, y + 1, mat.AIR)
         if (y - y0) % 30 == 29:
             left = ((y - y0) // 30) % 2 == 0
+            if not c.solid(x - half - 1 if left else x + half, y):
+                continue  # crossing an open storey: no ledge hanging in mid-air
             lx = x - half if left else x + half - 5
             c.rect(lx, y, lx + 5, y + 2, board)
 
 
 def _desks(
-    c: _Cells, rng: random.Random, x0: int, x1: int, board: int, paper: int,
+    c: _Cells, rng: random.Random, area: tuple[int, int, int, int], board: int, paper: int,
     hall: tuple[int, int, int, int] | None,
 ) -> None:  # fmt: skip
-    """Grossraumbuero: desks on the cave floors (small platforms, some with files)."""
-    floors = c.floors(x0, BORDER, x1, c.h - BORDER, step=11)
+    """Grossraumbuero: desks on the floors of ``area`` (small platforms, some with files)."""
+    floors = c.floors(*area, step=11)
     rng.shuffle(floors)
     placed: list[tuple[int, int]] = []
     for x, y in floors:
-        if len(placed) >= 16:
+        if len(placed) >= DESKS:
             break
         if _in_rect(hall, x, y, 12):
             continue
@@ -474,9 +834,11 @@ def _shape_glibbria(c: _Cells, rng: random.Random) -> dict[str, Any]:
     if abs(sx - c.w // 2) < c.w // 8:
         far = rng.choice((-1, 1))
     boss_slot = getattr(level, "arena", None) is not None
-    for side, radius, role in ((-far, 95, "mid"), (far, 120 if boss_slot else 60, "exit")):
-        for _ in range(60):
-            cx = c.w // 2 + side * rng.randint(int(c.w * 0.2), int(c.w * 0.38))
+    # from left to right: start, the mid-boss's bowl in the middle, the anchor point far away
+    places = (("mid", 95, (-0.08, 0.12)), ("exit", 120 if boss_slot else 60, (0.28, 0.4)))
+    for role, radius, reach in places:
+        for _ in range(120):
+            cx = c.w // 2 + far * rng.randint(int(c.w * reach[0]), int(c.w * reach[1]))
             top = rng.randint(int(c.h * 0.42), line - 110)
             if not free(cx, top, radius, 48):
                 continue
@@ -532,6 +894,7 @@ def _shape_glibbria(c: _Cells, rng: random.Random) -> dict[str, Any]:
         x, y = rng.randint(BORDER, c.w - BORDER), rng.randint(BORDER, line)
         if c.get(x, y) == jelly:
             c.ellipse(x, y, rng.randint(6, 14), rng.randint(5, 10), red, only={jelly})
+    _icicles(c, rng, line, glaze, jelly)
     if lump:
         _restore_lump(c, lump)
     sirup = _id("brausesirup")  # the sea is part of the terrain: arenas never end up in it
@@ -558,6 +921,31 @@ def _island(
         y1 = top + round(depth * edge**0.7) + 2
         for y in range(y0, y1):
             c.put(x, y, value)
+
+
+def _icicles(c: _Cells, rng: random.Random, line: int, glaze: int, jelly: int) -> None:
+    """Glaze and jelly dripping from the islands' bellies: cover in the open sky, so nobody
+    sees from one end of Glibbria to the other."""
+    bellies = c.ceilings(BORDER, BORDER, c.w, line - 60, step=31)
+    rng.shuffle(bellies)
+    placed = 0
+    for x, y in bellies:
+        if placed >= ICICLES:
+            break
+        if c.get(x, y - 1) != jelly or not c.air(x, y + 4):
+            continue
+        room = next((d for d in range(1, 150) if not c.air(x, y + d)), 150)
+        reach = min(rng.randint(26, 62), room - 56)  # a body and a hop fit below
+        if reach < 20:
+            continue
+        thick, value = rng.uniform(0.16, 0.26), rng.choice((glaze, jelly))
+        for k in range(-6, reach):  # pointed, like something that dripped for ages
+            half = round((reach - k) * thick)
+            c.rect(x - half, y + k, x + half + 1, y + k + 1, value, only={mat.AIR})
+        placed += 1
+
+
+ICICLES = 34
 
 
 def _bowl(c: _Cells, cx: int, top: int, radius: int) -> int:
@@ -791,87 +1179,132 @@ def _teacup(c: _Cells, cx: int, floor: int, china: int, leaves: int) -> tuple[in
 
 
 def _shape_sporenklub(c: _Cells, rng: random.Random) -> dict[str, Any]:
-    """The dance floor: a big cavern with a flat cap floor, galleries along its walls,
-    glowing mushrooms hanging from the roof as stepping stones, a DJ booth in the
-    middle, speaker towers at its ends and cups that ``flood`` fills with neon juice."""
-    cap, stem, glow = _id("pilzhut"), _id("pilzfleisch"), _id("leuchtsporen")
-    air = {mat.AIR}
-    cx, cy = c.w // 2, c.h // 2
-    rx, ry = int(c.w * 0.30), int(c.h * 0.13)
-    c.ellipse(cx, cy, rx, ry, mat.AIR)
-    floor = cy + ry // 2
+    """Three storeys (the one big dance hall was open from end to end):
 
-    def half_width(y: int) -> int:
-        dy = (y - cy) / ry
-        return int(rx * math.sqrt(max(0.0, 1 - dy * dy)))
+    - on top the mushroom wood in the organism's caves (start),
+    - in the middle the club: a low strip of dance floors between speaker towers, bars and
+      hanging caps, the main stage with the DJ booth (mid-boss arena) in its middle,
+    - below the cellar caves with the guarded back rooms and the anchor point.
 
-    for y in range(floor, cy + ry + 1):  # flat floor of caps inside the cavern
-        half = half_width(y)
-        for x in range(cx - half, cx + half + 1):
-            c.put(x, y, cap)
-    for side in (-1, 1):  # galleries along the walls, a glowing pile at each lip
-        for lift in (44, 88):
-            y = floor - lift
-            edge = cx + side * (half_width(y) + 6)
-            lip = edge - side * rng.randint(56, 84)
-            c.rect(min(edge, lip), y, max(edge, lip), y + 4, cap)
-            c.rect(lip - 3, y - 3, lip + 4, y, glow, only=air)
-    for i, x in enumerate(range(cx - rx // 2, cx + rx // 2 + 1, rx // 4)):  # hanging caps
-        y = floor - (58 if i % 2 else 100)
-        roof = y
-        while roof > BORDER and not c.solid(x, roof - 1):
-            roof -= 1
-        c.rect(x - 2, roof, x + 3, y, stem)
-        width = rng.randint(18, 26)
-        c.ellipse(x, y, width, 4, cap)
-        c.rect(x - width // 2, y - 6, x - width // 2 + 5, y - 3, glow, only=air)
-    for side in (-1, 1):  # speaker towers
-        tx = cx + side * int(rx * 0.78)
-        c.rect(tx - 8, floor - 70, tx + 8, floor, cap)
-        c.rect(tx - 12, floor - 74, tx + 12, floor - 70, cap)
-    c.rect(cx - 30, floor - 14, cx + 30, floor, cap)  # the DJ booth
-    for gx in (cx - 22, cx + 16):
-        c.rect(gx, floor - 18, gx + 6, floor - 14, glow, only=air)
-    cups = []
-    for x in range(cx - int(rx * 0.6), cx + int(rx * 0.6), 56):
-        if abs(x - cx) < 44:
-            continue  # the booth stands here
-        c.rect(x - 6, floor - 6, x - 4, floor, cap)
-        c.rect(x + 4, floor - 6, x + 6, floor, cap)
-        cups.append((x, floor - 1))
-        sx = x + 28  # a small mushroom stool between two cups
-        if abs(sx - cx) >= 44 and rng.random() < 0.6:
-            height = rng.randint(16, 30)
-            c.rect(sx - 2, floor - height, sx + 2, floor, stem, only=air)
-            c.ellipse(sx, floor - height, 10, 3, cap, only=air)
-    for side in (-1, 1):  # cellar stairs: the cap floor is no wall between club and cellar
-        _cellar_stairs(c, cx, floor, side, rx)
-    hall = (cx - rx, cy - ry, cx + rx, cy + ry)
+    One stairwell on the right leads into the club, two lead on into the cellar."""
+    cap, stem = _id("pilzhut"), _id("pilzfleisch")
+    cx = c.w // 2
+    floor = c.h // 2 + int(c.h * 0.13) // 2
+    top = floor - CLUB_HIGH
+    spawn_floor = c.keep[0][1] + 9 if c.keep else c.h // 3
+    state: dict[str, Any] = {}
+    _fill_band(c, min(top - 24, spawn_floor + 40), floor + 46, stem, floor + 60, state)
+    margin = BORDER + 24
+    c.rect(margin, top, c.w - margin, floor, mat.AIR)
+    c.rect(BORDER, floor, c.w - BORDER, floor + 8, cap)
+    cups = _main_stage(c, cx, top, floor)
+    stage = (cx - STAGE_HALF - 30, cx + STAGE_HALF + 30)
+    down = _stairs_up(c, int(c.w * 0.72), int(c.w * 0.86), top)
+    wells = [
+        _stairwell_spot(c, int(c.w * 0.1), int(c.w * 0.28), floor + 46),
+        _stairwell_spot(c, stage[1] + 24, int(c.w * 0.7), floor + 46),
+    ]
+    ways = [stage, (down - 28, down + 28), *((x - 26, x + 26) for x in wells)]
+    _furnish(c, rng, _club_piece, margin + 24, c.w - margin - 30, top, floor, ways)
+    for _ in range(60):  # cups of neon juice on the dance floors
+        x = rng.randint(margin + 20, c.w - margin - 20)
+        if len(cups) >= 9 or any(a - 8 < x < b + 8 for a, b in ways):
+            continue
+        if any(abs(x - px) < 60 for px, _y in cups):
+            continue
+        if not all(c.air(xx, floor - 1) for xx in range(x - 7, x + 8)):
+            continue
+        cups.append(_cup(c, x, floor, cap))
+    if c.level is not None:  # the wood on top leads to the club's door, whatever grew there
+        from src.worldgen import ensure_path
+
+        ensure_path(c.world, c.level.spawn, (down, top - 14))
+    hall = (BORDER, top - 6, c.w - BORDER, floor + 6)
     _giant_mushrooms(c, rng, cap, stem, hall)
+    _open_cellar(c, wells[0], floor + 50)
+    for x in wells:
+        _stairs_down(c, x, floor, floor + 50)
     caches, guards = _back_rooms(c, rng, cap, stem, cups)
-    return {
+    return state | {
         "cups": cups,
         "caches": caches,
         "spawns": guards,
+        "storeys": ((top, floor),),
         # the Hauptbuehne: the mid-boss dances at the DJ booth (bible 03, arena)
-        "mid_arena": (cx - 90, floor - 74, cx + 90, floor - 14),
+        "mid_arena": (cx - STAGE_HALF, floor - 74, cx + STAGE_HALF, floor - 14),
     }
+
+
+CLUB_HIGH = 108  # Sporenklub: height of the club between ceiling and dance floor
+STAGE_HALF = 90  # half width of the main stage
+
+
+def _cup(c: _Cells, x: int, floor: int, cap: int) -> tuple[int, int]:
+    """A cup on the floor; ``flood`` pours neon juice into it."""
+    c.rect(x - 6, floor - 6, x - 4, floor, cap)
+    c.rect(x + 4, floor - 6, x + 6, floor, cap)
+    return (x, floor - 1)
+
+
+def _speaker(c: _Cells, x0: int, x1: int, floor: int, high: int) -> None:
+    """A speaker tower: a cap box with glowing cones set into its front."""
+    cap, glow = _id("pilzhut"), _id("leuchtsporen")
+    c.rect(x0, floor - high, x1, floor, cap)
+    c.rect(x0 - 3, floor - high - 4, x1 + 3, floor - high, cap)
+    mid, r = (x0 + x1) // 2, max(3, (x1 - x0) // 2 - 4)
+    for cy in range(floor - r - 6, floor - high + r, -2 * r - 6):
+        c.ellipse(mid, cy, r, r, _id("pilzfleisch"))
+        c.ellipse(mid, cy, r // 2, r // 2, glow)
+
+
+def _main_stage(c: _Cells, cx: int, top: int, floor: int) -> list[tuple[int, int]]:
+    """The DJ booth between two speaker towers, light mushrooms above. Returns its cups."""
+    cap, stem, glow = _id("pilzhut"), _id("pilzfleisch"), _id("leuchtsporen")
+    c.rect(cx - 30, floor - 14, cx + 30, floor, cap)  # the DJ booth
+    for gx in (cx - 22, cx + 16):
+        c.rect(gx, floor - 18, gx + 6, floor - 14, glow, only={mat.AIR})
+    for side in (-1, 1):
+        tower = cx + side * (STAGE_HALF + 14)
+        _speaker(c, tower - 10, tower + 10, floor, 62)
+        c.rect(cx + side * 55 - 2, top, cx + side * 55 + 3, top + 18, stem)  # light organs
+        c.ellipse(cx + side * 55, top + 20, 18, 4, cap)
+        c.rect(cx + side * 55 - 5, top + 14, cx + side * 55 + 6, top + 16, glow, only={mat.AIR})
+    return [_cup(c, cx + side * 58, floor, cap) for side in (-1, 1)]
+
+
+def _club_piece(
+    c: _Cells, rng: random.Random, x0: int, x1: int, top: int, floor: int, hanging: bool
+) -> None:
+    """Dance floors: speaker towers, stem walls with a hatch, bars; hanging giant caps."""
+    cap, stem, glow = _id("pilzhut"), _id("pilzfleisch"), _id("leuchtsporen")
+    air = {mat.AIR}
+    reach = int((floor - top) * PIECE_REACH)
+    mid = (x0 + x1) // 2
+    if hanging:  # a cluster of stems from the ceiling ending in one broad cap
+        for dx in (-9, 0, 9):
+            c.rect(mid + dx - 3, top, mid + dx + 4, top + reach - 6, stem)
+        c.ellipse(mid, top + reach - 6, (x1 - x0) // 2, 7, cap)
+        c.rect(mid - 14, top + reach - 16, mid - 9, top + reach - 13, glow, only=air)
+        return
+    kind = rng.choice(("speakers", "speakers", "mushroom", "bar"))
+    if kind == "speakers":
+        _speaker(c, x0 + 4, mid - 3, floor, reach)
+        _speaker(c, mid + 3, x1 - 4, floor, reach - rng.randint(10, 24))
+    elif kind == "mushroom":  # a stout one: its cap is a second dance floor
+        c.rect(mid - 7, floor - reach, mid + 8, floor, stem)
+        c.ellipse(mid, floor - reach + 4, (x1 - x0) // 2, 7, cap)
+    else:  # the bar: a counter with a shelf of glowing bottles
+        c.rect(x0, floor - 14, x1, floor, cap)
+        c.rect(mid - 3, floor - reach, mid + 3, floor - 14, stem)
+        for y in range(floor - reach, floor - 24, 13):
+            c.rect(x0 + 6, y, x1 - 6, y + 2, cap)
+            for bx in range(x0 + 9, x1 - 10, 8):
+                c.rect(bx, y - 4, bx + 3, y, glow, only=air)
 
 
 MUSHROOMS = 14  # Sporenklub: giant mushrooms in the caves around the dance floor
 BACK_ROOM = (58, 24)  # Hinterzimmer interior (cells)
 BACK_ROOMS = 3
-
-
-def _cellar_stairs(c: _Cells, cx: int, floor: int, side: int, rx: int) -> None:
-    """A shaft through the dance floor's cap slab down to the nearest cave below."""
-    best, best_depth = 0, 0
-    for x in range(cx + side * int(rx * 0.3), cx + side * int(rx * 0.7), side * 8):
-        depth = next((d for d in range(8, 150) if c.air(x, floor + d)), 0)
-        if depth and (not best_depth or depth < best_depth):
-            best, best_depth = x, depth
-    if best_depth:
-        c.rect(best - 8, floor - 6, best + 8, floor + best_depth + 2, mat.AIR)
 
 
 def _giant_mushrooms(
@@ -889,10 +1322,12 @@ def _giant_mushrooms(
         if any(abs(x - px) < 60 and abs(y - py) < 60 for px, py in placed):
             continue
         room = next((r for r in range(1, 72) if not c.air(x, y - r)), 72)
-        if room < 46:
+        if room < 54:
             continue
-        height, half = rng.randint(20, min(46, room - 24)), rng.randint(9, 14)
-        if not all(c.air(xx, y - height - k) for xx in (x - half, x + half) for k in (0, 10, 20)):
+        height, half = rng.randint(20, min(46, room - 32)), rng.randint(9, 14)
+        # a body passes over the cap, also under a lumpy roof and beside the mushroom
+        over = [(xx, y - height - k) for xx in range(x - 26, x + 27, 4) for k in range(4, 31, 4)]
+        if not all(c.air(xx, yy) for xx, yy in over):
             continue
         c.rect(x - 1, y - height, x + 2, y + 1, stem, only={mat.AIR})
         c.ellipse(x, y - height, half, 3, cap, only={mat.AIR})
@@ -945,20 +1380,19 @@ def _back_rooms(
 
 
 def _shape_abtei(c: _Cells, rng: random.Random) -> dict[str, Any]:
-    """Dry bell tower on top with the great bell and candles, stained glass in the nave,
-    air chapels that the flood leaves dry, algae in the crypt."""
+    """On top the dry cloister with its arcades, tombs and the gallery above, crowned by the
+    bell tower; two wells lead down into the flooded abbey: the nave, columns, air chapels
+    that the flood leaves dry, algae in the crypt."""
     bronze, wax = _id("glockenbronze"), _id("kerzenwachs")
     glass, algae = _id("buntglas"), _id("algen")
     bx, by = c.w // 2, int(c.h * 0.13)
+    state: dict[str, Any] = {"chapels": [], "dry": [], "caches": []}
+    offerings = _cloister(c, rng, bx, state)
     c.ellipse(bx, by, 70, 46, mat.AIR)
     for k in range(28):  # the bell, hanging from the chamber's roof
         half = 6 + k * 2 // 3
         c.rect(bx - half, by - 34 + k, bx + half + 1, by - 33 + k, bronze)
     c.rect(bx - 2, by - 6, bx + 3, by + 2, bronze)  # clapper
-    if c.level is not None:  # the start lies elsewhere since the sideways caves: a way up
-        from src.worldgen import ensure_path
-
-        ensure_path(c.world, c.level.spawn, (bx + 40, by + 30))
     for x, y in c.floors(0, 0, c.w, c.h // 3, step=37):
         if rng.random() < 0.5:
             c.rect(x, y - 6, x + 3, y + 1, wax, only={mat.AIR})
@@ -977,7 +1411,6 @@ def _shape_abtei(c: _Cells, rng: random.Random) -> dict[str, Any]:
             for x in range(x0, x1, step)
         )
 
-    state: dict[str, Any] = {"chapels": [], "dry": [], "caches": []}
     wide, high = NAVE_SIZE
     for attempt in range(6000):  # the Kirchenschiff: flooded hall, air only under its dome
         left = rng.randint(50, c.w - 50 - wide)
@@ -1014,6 +1447,14 @@ def _shape_abtei(c: _Cells, rng: random.Random) -> dict[str, Any]:
         state["caches"].append((left + 12, top + high - 2))
         break
     hall = state.get("mid_arena")
+    state["caches"] += offerings
+
+    def column(c: _Cells, rng: random.Random, x: int, root: int, reach: int, way: int) -> None:
+        _pillar(c, x, root, reach, way, 5, rock)  # broken columns of the drowned aisles
+        c.rect(x - 9, root - 3, x + 10, root + 4, rock, only={mat.AIR})
+
+    around = [(hall[0] - 40, hall[1] - 60, hall[2] + 40, hall[3] + 10)] if hall else []
+    _furnish_caves(c, rng, line + 10, c.h, (90, 130), column, around)
     ceilings = c.ceilings(0, line + 30, c.w, c.h - 20, step=5)
     rng.shuffle(ceilings)
     # the deep half first: that is where the breath runs out (playtest)
@@ -1054,6 +1495,68 @@ def _shape_abtei(c: _Cells, rng: random.Random) -> dict[str, Any]:
         if rng.random() < 0.35:
             c.rect(x, y - rng.randint(2, 5), x + 2, y + 1, algae, only={mat.AIR})
     return state
+
+
+CLOISTER_HIGH = 100  # Abtei: height of the cloister walk above the water
+
+
+def _cloister(
+    c: _Cells, rng: random.Random, tower_x: int, state: dict[str, Any]
+) -> list[tuple[int, int]]:
+    """The dry storey: a long walk under arches, past tombs and stained glass, and the
+    gallery above it. Two wells go down to the water. Returns the offerings' places."""
+    rock, glass, wax = _id("mauerwerk"), _id("buntglas"), _id("kerzenwachs")
+    spawn = c.keep[0] if c.keep else (BORDER + 60, int(c.h * 0.3), 14)
+    floor = spawn[1] + 9
+    top = max(BORDER + 90, floor - CLOISTER_HIGH)
+    pad = _save_lump(c, spawn[:2], 16, 16)
+    _fill_band(c, BORDER, floor + 30, rock, floor + 48, state)
+    margin = BORDER + 24
+    c.rect(margin, top, c.w - margin, floor, mat.AIR)
+    _restore_lump(c, pad)
+    wells = [
+        _stairwell_spot(c, int(c.w * 0.3), int(c.w * 0.46), floor + 30),
+        _stairwell_spot(c, int(c.w * 0.72), int(c.w * 0.88), floor + 30),
+    ]
+
+    def piece(
+        c: _Cells, rng: random.Random, x0: int, x1: int, top: int, floor: int, hanging: bool
+    ) -> None:
+        reach = int((floor - top) * PIECE_REACH)
+        mid = (x0 + x1) // 2
+        if hanging:  # an arch: heavy masonry with a stained glass rose, open below
+            c.rect(x0, top, x1, top + reach, rock)
+            c.ellipse(mid, top + reach, (x1 - x0) // 2 - 6, 12, mat.AIR)
+            c.ellipse(mid, top + reach // 2 - 4, 11, 11, glass)
+            return
+        if rng.random() < 0.5:  # a tomb with a cross on top
+            c.rect(x0, floor - reach // 2, x1, floor, rock)
+            c.rect(x0 - 3, floor - reach // 2 - 4, x1 + 3, floor - reach // 2, rock)
+            c.rect(mid - 3, floor - reach, mid + 3, floor - reach // 2, rock)
+            c.rect(mid - 9, floor - reach + 7, mid + 9, floor - reach + 12, rock)
+        else:  # a window wall between two pillars, set on a sill
+            c.rect(x0, floor - reach, x1, floor, rock)
+            c.rect(x0 + 7, floor - reach + 7, x1 - 7, floor - 14, glass)
+        for cx in (x0 - 8, x1 + 6):
+            c.rect(cx, floor - 6, cx + 3, floor, wax, only={mat.AIR})
+
+    ways = [(x - 26, x + 26) for x in wells] + [(tower_x - 62, tower_x + 62)]
+    _furnish(c, rng, piece, spawn[0] + rng.randint(45, 65), c.w - margin - 40,
+             top, floor, ways)  # fmt: skip
+    for x in wells:
+        _stairs_down(c, x, floor, floor + 34)
+    # the gallery: a side route on both sides of the bell tower, an offering at either end
+    lift = top - CRAWL_ABOVE
+    ends = (int(c.w * 0.16), int(c.w * 0.92))
+    c.rect(ends[0], lift - CRAWL_HIGH, ends[1], lift, mat.AIR)
+    for lo, hi in ((ends[0] + 60, tower_x - 110), (tower_x + 110, ends[1] - 60)):
+        x = rng.randint(lo, hi)
+        c.rect(x - 12, lift, x + 12, top + 1, mat.AIR)
+    for x in range(ends[0] + 50, ends[1] - 50, 74):  # half columns: cover along the way
+        if abs(x - tower_x) > 90:
+            c.rect(x, lift - CRAWL_HIGH, x + 5, lift - 21, rock)
+    state["storeys"] = ((top, floor),)
+    return [(ends[0] + 12, lift - 2), (ends[1] - 12, lift - 2)]
 
 
 SWIM_BAND = (-2, 0, 2)  # cells across the way a swimming body needs free
@@ -1275,15 +1778,16 @@ def flood(world: Any, key: str, rng: random.Random, keep: Keep, state: dict[str,
     """Pour the signature liquids of ``key`` (after the paths were guaranteed)."""
     c = _Cells(world, keep)
     if key == "fleischwelt":
-        if state.get("lake"):
-            cx, cy, rx, ry = state["lake"]
+        for cx, cy, rx, ry in state.get("lakes", []):
             c.rect(cx - rx, cy + 10, cx + rx + 1, cy + ry + 1, _id("acid"), only={mat.AIR})
-        _pools(c, rng, c.h // 3, c.h * 2 // 3, _id("acid"), 9, (5, 9))
-        _pools(c, rng, c.h // 3, c.h * 2 // 3, _id("tallow"), 3, (3, 5))
+        _pools(c, rng, c.h // 3, c.h * 2 // 3, _id("acid"), 9, (5, 9), ground=10)
+        _pools(c, rng, c.h // 3, c.h * 2 // 3, _id("tallow"), 3, (3, 5), ground=10)
     elif key == "aktenhalde":
-        third = c.w // 3  # Archivkeller: ink lakes; Grossraumbuero: stamp pads to drink from
-        _pools(c, rng, c.h // 3, c.h, _id("tinte"), 8, (6, 10), x0=2 * third)
-        _pools(c, rng, BORDER, c.h, _id("stempelfarbe"), 3, (3, 4), x0=third, x1=2 * third)
+        # Archivkeller: ink lakes; Grossraumbuero: stamp pads to drink from
+        office = state["storeys"][1][1]
+        _pools(c, rng, office + 40, c.h, _id("tinte"), 8, (6, 10), ground=8)
+        for x, y, half in state["pads"]:
+            c.rect(x - half, y, x + half, y + 4, _id("stempelfarbe"), only={mat.AIR})
     elif key == "glibbria":
         # the syrup sea is built in shape(); here only gum puddles on the islands
         _pools(c, rng, c.h // 6, int(c.h * SEA_LEVEL) - 20, _id("kaugummi"), 4, (2, 3))
@@ -1365,8 +1869,13 @@ def _pools(
     depth: tuple[int, int],
     x0: int = 0,
     x1: int | None = None,
+    ground: int = 1,
 ) -> None:
+    """Fill ``count`` hollows; ``ground`` is how thick the floor below must be (a pool on a
+    shelf board would just run off)."""
     floors = c.floors(x0, y0, c.w if x1 is None else x1, y1, step=5)
+    if ground > 1:
+        floors = [(x, y) for x, y in floors if c.solid(x, y + ground)]
     rng.shuffle(floors)
     for x, y in floors[:count]:
         c.pool(x, y, rng.randint(*depth), liquid)

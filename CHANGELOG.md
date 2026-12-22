@@ -1,8 +1,12 @@
 # Changelog
 
+## SemVer v2.2.0
+
+- 2026-12-22 (81ca111): feat(aktenhalde): Drei Ebenen mit Registratur, Grossraumbuero und Archivkeller
+
 ## SemVer v2.1.0
 
-- 2026-12-09 (79bf5f1): feat: update sprites, rework spells and levels
+- 2026-12-09 (2882c2d): feat: update sprites, rework spells and levels
 
 ## SemVer v2.0.4
 

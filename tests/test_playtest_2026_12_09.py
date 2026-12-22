@@ -86,6 +86,104 @@ def test_kruemelreich_is_horizontal_with_a_low_kitchen_and_reachable_anchor() ->
         assert found, seed
 
 
+def test_aktenhalde_has_three_storeys_with_blocked_views_and_an_open_way() -> None:
+    """Registratur, office and cellar lie on top of each other, no storey can be bombed
+    from end to end, and start, arena and anchor point are connected."""
+    from src.materials import BLOCKS_BODY
+    from src.native import byte_view, reachable
+    from src.player import PLAYER_HEIGHT, PLAYER_WIDTH
+    from src.run import Run
+    from src.universes.catalog import ALL_UNIVERSES
+    from src.universes.features import OFFICE_HIGH, REGISTRY_HIGH
+
+    blocking = [int(b) for b in BLOCKS_BODY]
+    box = (PLAYER_WIDTH + 2, PLAYER_HEIGHT + 2)
+    for seed, boss_slot in ((1, False), (2, False), (3, True), (4, False), (5, True)):
+        run = Run(seed=seed)
+        run.start_multiverse_run()
+        run.enter_universe(ALL_UNIVERSES["aktenhalde"], boss_slot=boss_slot)
+        w, level = run.world, run.level
+        registry = level.spawn[1] + PLAYER_HEIGHT
+        x0, y0, x1, office = level.mid_boss_arena
+        assert registry < y0 and office < level.exit[1], "start, arena, anchor: top to bottom"
+        for top, floor in ((registry - REGISTRY_HIGH, registry), (office - OFFICE_HIGH, office)):
+            # a glance along the storey at eye level and below the ceiling ends at a shelf
+            for y in (floor - 14, floor - 30, top + 30):
+                span = longest = 0
+                for x in range(w.width):
+                    span = span + 1 if w.get(x, y) == mat.AIR else 0
+                    longest = max(longest, span)
+                assert longest <= w.width * 0.45, (seed, y, longest)
+        start = (level.spawn[0] - 1, level.spawn[1] - 2)
+        for x, y in (level.exit, ((x0 + x1) // 2, (y0 + office) // 2)):
+            goal = (x - PLAYER_WIDTH // 2, y - PLAYER_HEIGHT // 2)
+            found, _ = reachable(
+                byte_view(w.grid), w.width, w.height, blocking, box, start, goal
+            )
+            assert found, (seed, x, y)
+        keys = {p.kind for p in run.pickups}
+        assert "sample" in keys and "gold" in keys
+        run.enter_workshop()
+
+
+def test_other_universes_have_broken_views_and_an_open_way() -> None:
+    """Sporenklub, Fleischwelt, Abtei and Glibbria after the rework: start left, anchor point
+    right, everything connected, and no look (or bomb) from one end of a built storey to the
+    other."""
+    from src.materials import BLOCKS_BODY
+    from src.native import byte_view, reachable
+    from src.player import PLAYER_HEIGHT, PLAYER_WIDTH
+    from src.run import Run
+    from src.universes.catalog import ALL_UNIVERSES
+    from src.universes.features import CLOISTER_HIGH, CLUB_HIGH
+
+    box = (PLAYER_WIDTH + 2, PLAYER_HEIGHT + 2)
+    for key in ("sporenklub", "fleischwelt", "abtei", "glibbria"):
+        for seed, boss_slot in ((1, False), (2, True), (3, False)):
+            run = Run(seed=seed)
+            run.start_multiverse_run()
+            run.enter_universe(ALL_UNIVERSES[key], boss_slot=boss_slot)
+            w, level = run.world, run.level
+            blocking = [int(b) for b in BLOCKS_BODY]
+            assert level.spawn[0] < w.width * 0.2 and level.exit[0] > w.width * 0.7, key
+            x0, y0, x1, y1 = level.mid_boss_arena
+            start = (level.spawn[0] - 1, level.spawn[1] - 2)
+            for x, y in (level.exit, ((x0 + x1) // 2, (y0 + y1) // 2)):
+                goal = (x - PLAYER_WIDTH // 2, y - PLAYER_HEIGHT // 2)
+                found, _ = reachable(
+                    byte_view(w.grid), w.width, w.height, blocking, box, start, goal
+                )
+                assert found, (key, seed, x, y)
+            strip = None
+            if key == "abtei":
+                floor = level.spawn[1] + PLAYER_HEIGHT
+                strip = (floor - CLOISTER_HIGH, floor)
+            elif key == "sporenklub":
+                strip = (y1 + 14 - CLUB_HIGH, y1 + 14)
+            if strip:
+                for y in (strip[1] - 14, strip[1] - 30, strip[0] + 30):
+                    span = longest = 0
+                    for x in range(w.width):
+                        span = span + 1 if w.get(x, y) == mat.AIR else 0
+                        longest = max(longest, span)
+                    assert longest <= w.width * 0.5, (key, seed, y, longest)
+            run.enter_workshop()
+
+
+def test_quest_giver_stands_on_ground_not_in_a_pit() -> None:
+    """The path check aimed at the floor point itself and dug a pit under every giver."""
+    from src.run import Run
+    from src.universes.catalog import ALL_UNIVERSES
+
+    for seed in (1, 2, 3):
+        run = Run(seed=seed)
+        run.start_multiverse_run()
+        run.enter_universe(ALL_UNIVERSES["kruemelreich"])
+        x, y = run.level.quest_giver
+        assert run.world.rect_blocked(x, y + 1, 1, 1), seed
+        run.enter_workshop()
+
+
 def test_workshop_is_a_shop_with_a_visible_bonus_and_few_side_stations() -> None:
     """Like Noita's Holy Mountain: wares on pedestals, three bonuses to choose from, the
     portal; besides that only archive and fabricator (playtest 2026-12-09)."""
