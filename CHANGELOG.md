@@ -1,8 +1,12 @@
 # Changelog
 
+## SemVer v2.3.1
+
+- 2026-12-23 (a25a869): feat: fix spawn issues, fix podestals blocking movement
+
 ## SemVer v2.3.0
 
-- 2026-12-23 (e5d7953): feat(sprites): Alle Figuren und Stationen neu, Animationen im Spiel
+- 2026-12-23 (f2f307c): feat(sprites): Alle Figuren und Stationen neu, Animationen im Spiel
 
 ## SemVer v2.2.0
 

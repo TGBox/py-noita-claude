@@ -98,6 +98,7 @@ from src.wand import PRESETS, Shot, Wand, WandSpec
 from src.workshop import WorkshopLayout
 from src.world import World
 from src.worldgen import (
+    VAULT_RY,
     Level,
     ensure_path,
     ensure_secret_chamber,
@@ -761,7 +762,7 @@ class Run:
         if self.mirror:
             self.level = self._mirror_level(self.level)
         # tunnels out through the left and right edge: the way into the parallel worlds
-        self.border_gates = carve_border_gates(self.world)
+        self.border_gates = carve_border_gates(self.world, self.level.vault)
         self.edge_chambers = self._build_edge_chambers(index)
         scale = self.area_scale
 
@@ -1006,7 +1007,7 @@ class Run:
             "creatures": [
                 {
                     "key": c.spec.key, "x": c.x, "y": c.y, "hp": c.hp, "max_hp": c.max_hp,
-                    "power": c.power, "alerted": c.alerted,
+                    "power": c.power, "alerted": c.alerted, "giver": c.giver,
                 }
                 for c in self.enemies.creatures
                 if not c.dead
@@ -1190,6 +1191,9 @@ class Run:
             creature.max_hp = float(entry["max_hp"])
             creature.hp = float(entry["hp"])
             creature.alerted = bool(entry.get("alerted", False))
+            if entry.get("giver", False):  # still the peaceful one with the quest
+                creature.giver = True
+                creature.stance = "passive"
             self.enemies.creatures.append(creature)
         self.pickups = [item for item in map(_pickup_from, live["pickups"]) if item is not None]
         self.border_gates = {
@@ -1815,6 +1819,25 @@ class Run:
         # you arrive at the edge you walked towards, seen from the other side
         x, y = self.border_gates.get(-1 if direction > 0 else 1, self.level.spawn)
         self.player.place(int(x) - self.player.width // 2, int(y) - self.player.height)
+        self._quiet_arrival()
+
+    def _quiet_arrival(self) -> None:
+        """Creatures are placed away from the level's start, but a border crossing arrives at
+        the edge: whoever would wait there is gone (playtest 2026-12-23). Quest givers,
+        bosses and the guardian in its sealed vault stay."""
+        here, vault = self.player.center, self.level.vault
+        unique = (getattr(self.universe, "mid_boss", None), "kirchenkrake")
+
+        def stays(c: Creature) -> bool:
+            if c.spec.prop or c.spec.boss or c.giver or c.spec.key in unique:
+                return True
+            if getattr(c, "echo", False):
+                return True
+            if vault is not None and math.dist(c.center, vault) < VAULT_RY:
+                return True
+            return math.dist(c.center, here) >= START_SAFE_RADIUS
+
+        self.enemies.creatures = [c for c in self.enemies.creatures if stays(c)]
 
     def new_game_plus(self) -> None:
         """After a victory: descend again with everything you carry, against tougher flesh."""
@@ -2707,7 +2730,12 @@ class Run:
         if level.arena is not None:  # boss slot: the depth's guarded chamber
             ax, ay = level.arena
             boss_arena = self._clamp_rect(int(ax) - 40, int(ay) - 30, int(ax) + 40, int(ay) + 30)
-        giver = self._open_spot(rng, level.spawn, min_dist=40, max_dist=260) or level.spawn
+        # not right beside the start: a Stempler who gives a quest looks like any other
+        giver = (
+            self._open_spot(rng, level.spawn, min_dist=GIVER_DISTANCE, max_dist=260)
+            or self._open_spot(rng, level.spawn, min_dist=40, max_dist=260)
+            or level.spawn
+        )
         return replace(
             level,
             universe_key=self.universe.key,
@@ -3718,6 +3746,7 @@ def corpse_material() -> int:
 
 
 START_SAFE_RADIUS = 170.0  # no hostile spawns this close to the player's start (as populate)
+GIVER_DISTANCE = 100.0  # the quest giver waits a few steps away from the start
 EDGE_START_DISTANCE = 200.0  # edge chambers stay out of the start zone
 QUEST_GIVER_RANGE = 32.0  # px: talk to the quest giver from this close
 FORMS_TO_STAMP = 6  # Aktenhalde quest: forms scattered when it is accepted
