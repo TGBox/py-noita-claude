@@ -3202,7 +3202,7 @@ class Run:
         for bubble in self.bubbles:
             bubble.remaining -= dt
             if bubble.speaker == "Klonita":  # her bubble floats along with her
-                bubble.world_x, bubble.world_y = self.klonita.x, self.klonita.y - 10
+                bubble.world_x, bubble.world_y = self.klonita.x, self.klonita.y - 15
         self.bubbles = [b for b in self.bubbles if b.remaining > 0]
         klonita = self.klonita
         if controls.klonita and not self.player.dead:

@@ -1,8 +1,12 @@
 # Changelog
 
+## SemVer v2.3.0
+
+- 2026-12-23 (e5d7953): feat(sprites): Alle Figuren und Stationen neu, Animationen im Spiel
+
 ## SemVer v2.2.0
 
-- 2026-12-22 (81ca111): feat(aktenhalde): Drei Ebenen mit Registratur, Grossraumbuero und Archivkeller
+- 2026-12-22 (b5c5b5d): feat(aktenhalde): Drei Ebenen mit Registratur, Grossraumbuero und Archivkeller
 
 ## SemVer v2.1.0
 

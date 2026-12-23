@@ -1,11 +1,11 @@
 {
   "frame_size": [
-    24,
-    24
+    40,
+    40
   ],
   "anchor": [
-    12,
-    22
+    20,
+    38
   ],
   "anims": {
     "idle": {
@@ -18,14 +18,14 @@
     "talk": {
       "row": 1,
       "frames": 3,
-      "fps": 8.0,
+      "fps": 6.0,
       "loop": true,
       "next_anim": "idle"
     },
     "offer": {
       "row": 2,
       "frames": 2,
-      "fps": 6.0,
+      "fps": 5.0,
       "loop": true,
       "next_anim": "idle"
     },
@@ -40,13 +40,13 @@
   "glow": [
     {
       "offset": [
-        12,
-        10
+        20,
+        20
       ],
       "color": [
-        92,
-        236,
-        196
+        170,
+        255,
+        120
       ],
       "radius": 14
     }

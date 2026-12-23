@@ -74,7 +74,7 @@ WAND_PEDESTALS: tuple[int, ...] = (402, 434)
 PEDESTAL_TOP = 203  # the item hovers a little above this
 EXPERIMENT_SPOTS: tuple[int, ...] = (474, 492, 510)  # the three bonuses above the couch
 REROLL_SPOT = 538
-TRADER_SPOTS = ((272, 209), (452, 209))  # feet of the two traders beside their wares
+TRADER_SPOTS = ((263, 209), (452, 209))  # feet of the two traders beside their wares
 TRADER_GREET_RANGE = 40  # px: they say hello when Cloita comes this close
 
 STATION_ALIASES: dict[str, str] = {

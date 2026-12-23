@@ -1,11 +1,11 @@
 {
   "frame_size": [
-    34,
-    30
+    78,
+    45
   ],
   "anchor": [
-    17,
-    26
+    39,
+    43
   ],
   "anims": {
     "idle": {
@@ -18,13 +18,13 @@
     "walk": {
       "row": 1,
       "frames": 4,
-      "fps": 6.0,
+      "fps": 7.0,
       "loop": true,
       "next_anim": "idle"
     },
     "windup": {
       "row": 2,
-      "frames": 2,
+      "frames": 3,
       "fps": 6.0,
       "loop": true,
       "next_anim": "idle"
@@ -47,15 +47,15 @@
   "glow": [
     {
       "offset": [
-        17,
-        15
+        39,
+        22
       ],
       "color": [
         255,
-        228,
-        102
+        206,
+        96
       ],
-      "radius": 16
+      "radius": 18
     }
   ]
 }

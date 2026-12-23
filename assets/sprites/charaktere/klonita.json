@@ -1,45 +1,45 @@
 {
   "frame_size": [
-    20,
-    24
+    24,
+    29
   ],
   "anchor": [
-    10,
-    22
+    12,
+    27
   ],
   "anims": {
     "idle": {
       "row": 0,
       "frames": 4,
-      "fps": 5.0,
+      "fps": 4.0,
       "loop": true,
       "next_anim": "idle"
     },
     "fly": {
       "row": 1,
       "frames": 4,
-      "fps": 8.0,
+      "fps": 7.0,
       "loop": true,
       "next_anim": "idle"
     },
     "assist": {
       "row": 2,
       "frames": 3,
-      "fps": 8.0,
+      "fps": 6.0,
       "loop": true,
       "next_anim": "idle"
     },
     "quirk": {
       "row": 3,
       "frames": 3,
-      "fps": 6.0,
+      "fps": 5.0,
       "loop": true,
       "next_anim": "idle"
     },
     "knocked": {
       "row": 4,
       "frames": 2,
-      "fps": 6.0,
+      "fps": 4.0,
       "loop": true,
       "next_anim": "idle"
     }
@@ -47,13 +47,13 @@
   "glow": [
     {
       "offset": [
-        16,
-        13
+        12,
+        14
       ],
       "color": [
-        200,
-        100,
-        255
+        220,
+        160,
+        236
       ],
       "radius": 14
     }
