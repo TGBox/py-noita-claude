@@ -72,6 +72,7 @@ STATIONS: dict[str, Station] = {
 SPELL_PEDESTALS: tuple[int, ...] = (290, 316, 342, 368)
 WAND_PEDESTALS: tuple[int, ...] = (402, 434)
 PEDESTAL_TOP = 203  # the item hovers a little above this
+PEDESTAL_HALF = 7  # half width of a pedestal; only drawn, never in the way
 EXPERIMENT_SPOTS: tuple[int, ...] = (474, 492, 510)  # the three bonuses above the couch
 REROLL_SPOT = 538
 TRADER_SPOTS = ((263, 209), (452, 209))  # feet of the two traders beside their wares
@@ -130,9 +131,8 @@ def generate_workshop(world: World) -> WorkshopLayout:
 
     # the side room for the archive (and the training dummy): a partition with a door
     world.fill_rect(*SIDE_ROOM_WALL, id_rock)
-    # pedestals of the shop and the altar slab under the experiment couch
-    for x in (*SPELL_PEDESTALS, *WAND_PEDESTALS):
-        world.fill_rect(x - 7, PEDESTAL_TOP, x + 7, 210, id_rock)
+    # the shop's pedestals are only drawn (main._draw_pedestals): as rock they were one
+    # cell higher than a step and stopped Cloita on her way right (playtest 2026-12-23)
 
     # Ensure air at spawn
     world.fill_disc(170, 200, 10, id_air)

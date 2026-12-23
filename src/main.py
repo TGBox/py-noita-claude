@@ -81,6 +81,13 @@ BIG_FLASH_RADIUS = 60  # blasts from this radius on (atom bombs) flash the scree
 FLASH_DECAY = 2.5  # 1/s
 BANNER_TIME = 3.0  # seconds the depth name is shown
 PLAYER_LIGHT_RADIUS = 150.0
+QUEST_MARKS = {  # pixel signs over the quest giver
+    "!": ("###", "###", "###", "###", " # ", "   ", "###", "###"),
+    "?": (" ### ", "## ##", "   ##", "  ## ", "  #  ", "     ", "  #  ", "  #  "),
+}
+QUEST_READY, QUEST_WAITING, QUEST_RIM = (255, 214, 80), (170, 166, 176), (24, 16, 28)
+QUEST_MARK_ABOVE = 8  # px between the giver's head and the sign
+PEDESTAL_LIGHT, PEDESTAL_STONE, PEDESTAL_SHADE = (150, 142, 156), (104, 98, 114), (68, 62, 80)
 BONUS_LIGHT = 30.0  # light radius around a bonus offered in the workshop
 BONUS_HEADING_ABOVE = 30  # world px between the bonuses and their heading
 CREATURE_GLOW = (22.0, 0.22)  # (radius, intensity): creatures are faintly visible in the dark
@@ -1071,6 +1078,7 @@ class Game:
             self.renderer.refresh(self.run.world, cam_x, cam_y)
         self.canvas.blit(self.renderer.surface, (0, 0))
         if self.run.in_workshop:
+            self._draw_pedestals(cam_x, cam_y)
             self._draw_station_sprites(cam_x, cam_y)  # world art: before the canvas is scaled
         self._draw_entities(cam_x, cam_y)
         self.last_cam = (cam_x, cam_y)
@@ -1274,6 +1282,19 @@ class Game:
             elif item.perk is not None and item.seen:  # the round's bonus shines
                 lights.append((item.x, item.y, BONUS_LIGHT, 0.7))
         return lights
+
+    def _draw_pedestals(self, cam_x: int, cam_y: int) -> None:
+        """Stone pedestals under the wares, behind Cloita: she walks past in front of them."""
+        from src.workshop import PEDESTAL_HALF, PEDESTAL_TOP, SPELL_PEDESTALS, WAND_PEDESTALS
+
+        top, high = PEDESTAL_TOP - cam_y, 210 - PEDESTAL_TOP
+        for x in (*SPELL_PEDESTALS, *WAND_PEDESTALS):
+            left, wide = x - PEDESTAL_HALF - cam_x, 2 * PEDESTAL_HALF
+            self.canvas.fill(PEDESTAL_SHADE, (left + 2, top, wide - 4, high))
+            self.canvas.fill(PEDESTAL_STONE, (left + 3, top, wide - 7, high))
+            self.canvas.fill(PEDESTAL_STONE, (left, top, wide, 2))
+            self.canvas.fill(PEDESTAL_STONE, (left + 1, top + high - 1, wide - 2, 1))
+            self.canvas.fill(PEDESTAL_LIGHT, (left, top, wide, 1))
 
     def _draw_station_sprites(self, cam_x: int, cam_y: int) -> None:
         """Station sheets (umgebung/<sprite_key>) onto the world canvas, standing on the
@@ -1580,6 +1601,7 @@ class Game:
         for body in (player, *run.enemies.creatures):
             if not body.dead:
                 draw_status(self.canvas, body, cam_x, cam_y, self.effects_rng)
+        self._draw_quest_marker(cam_x, cam_y)
         draw_projectiles(self.canvas, run.projectiles.items, cam_x, cam_y)
         if self.sandbox:
             pygame.draw.circle(
@@ -1594,6 +1616,27 @@ class Game:
             )
             for dx, dy in ((-3, 0), (3, 0), (0, -3), (0, 3)):
                 self.canvas.fill(color, (x + dx, y + dy, 1, 1))
+
+    def _draw_quest_marker(self, cam_x: int, cam_y: int) -> None:
+        """A sign over the quest giver, who looks like any other native (playtest
+        2026-12-23): gold "!" = has a quest, grey "?" = under way, gold "?" = hand it in."""
+        quest = self.run.quest
+        if quest is None or quest.closed:
+            return
+        sign = QUEST_MARKS["?" if quest.accepted else "!"]
+        ready = not quest.accepted or quest.progress >= quest.spec.goal
+        color = QUEST_READY if ready else QUEST_WAITING
+        bob = round(math.sin(self.clock_time * 4.0))
+        for creature in self.run.enemies.creatures:
+            if creature.dead or not creature.giver or creature.species != quest.spec.giver:
+                continue
+            x = round(creature.center[0]) - len(sign[0]) // 2 - cam_x
+            y = round(creature.y) - QUEST_MARK_ABOVE - len(sign) + bob - cam_y
+            cells = [(x + i, y + j) for j, row in enumerate(sign) for i, c in enumerate(row) if c == "#"]
+            for cx, cy in cells:  # a dark rim keeps it readable on paper and light walls
+                self.canvas.fill(QUEST_RIM, (cx - 1, cy - 1, 3, 3))
+            for cell in cells:
+                self.canvas.fill(color, (*cell, 1, 1))
 
     # ------------------------------------------------------------------- loop
 

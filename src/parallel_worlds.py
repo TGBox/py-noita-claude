@@ -19,26 +19,35 @@ PARALLEL_HP_MULTIPLIER = 1.5
 PARALLEL_LOOT_BONUS = 1.5
 
 
-def carve_border_gates(world: World) -> dict[int, tuple[int, int]]:
+def carve_border_gates(
+    world: World, vault: tuple[int, int] | None = None
+) -> dict[int, tuple[int, int]]:
     """Carve a tunnel from the cave nearest to each side edge out to the world's frame.
 
     Returns ``{-1: (x, y), 1: (x, y)}``: the floor point of each tunnel just inside the
-    border zone (west and east), where a player arriving from that side stands.
+    border zone (west and east), where a player arriving from that side stands. The sealed
+    treasure ``vault`` lies right at an edge: its rows are left out on that side, or the
+    tunnel opens it and you arrive beside its guardian (playtest 2026-12-23).
     """
     from src.materials import KIND, LIQUID
     from src.world import BORDER
+    from src.worldgen import VAULT_RY, VAULT_SHELL
 
     w, h = world.width, world.height
     grid = world.grid
     opening = bytes(GATE_OPENING)  # AIR is 0
+    reach = VAULT_RY + VAULT_SHELL + 3
     found: dict[int, list[tuple[int, int, int]]] = {-1: [], 1: []}  # (distance, end, y)
     for y in range(max(GATE_HEIGHT + BORDER + 2, h * 15 // 100), h * 85 // 100, 4):
         row = bytes(grid[y * w : (y + 1) * w])
+        sealed = 0
+        if vault is not None and -reach <= y - vault[1] <= reach + GATE_HEIGHT:
+            sealed = -1 if vault[0] < w // 2 else 1
         left = row.find(opening, BORDER)
-        if left > 0:
+        if left > 0 and sealed != -1:
             found[-1].append((left, left, y))
         right = row.rfind(opening, 0, w - BORDER)
-        if right > 0:
+        if right > 0 and sealed != 1:
             found[1].append((w - right, right + GATE_OPENING, y))
     liquids = bytes(m for m in range(len(KIND)) if KIND[m] == LIQUID)
 

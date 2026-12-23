@@ -93,8 +93,10 @@ class _Cells:
                     found.append((x, y))
         return found
 
-    def pool(self, x: int, y: int, depth: int, liquid: int) -> None:
-        """Fill the hollow around floor cell (x, y) up to ``depth`` cells with ``liquid``."""
+    def pool(self, x: int, y: int, depth: int, liquid: int) -> int:
+        """Fill the hollow around floor cell (x, y) up to ``depth`` cells with ``liquid``.
+        Returns how many cells were filled."""
+        filled = 0
         level = y - depth + 1
         for dx in (1, -1):
             cx = x if dx == 1 else x - 1
@@ -107,7 +109,9 @@ class _Cells:
                 for yy in range(max(level, BORDER), fy + 1):
                     if self.air(cx, yy):
                         self.put(cx, yy, liquid)
+                        filled += self.get(cx, yy) == liquid
                 cx += dx
+        return filled
 
 
 def _id(key: str) -> int:
@@ -340,6 +344,7 @@ STAIR_WIDE = 32  # stairwells between the storeys
 CELLAR_SHAFT_MAX = 190  # the cellar stairwell digs at most this far down to the caves
 PIECE_REACH = 0.62  # share of a storey's height a standing or hanging piece covers
 VAULT_LUMP = (56, 36)  # half size of the treasure vault with its shell
+VAULT_START_DISTANCE = 260  # the vault keeps this far from the start (as worldgen._vault)
 HALL_SIZE = (208, 62)  # Sitzungssaal interior (cells): well below one screen (640 x 360)
 GLAZE_STONES = 18  # Glibbria: sugar-glaze stepping stones between the islands
 TUBE_WIDTH = 14  # Rohrpost shaft interior
@@ -348,6 +353,7 @@ LOCKERS = 5  # hidden in the walls, besides the three cabinets in the service cr
 # Aktenhalde "Brandabschnitte": ink-paper lines cut the paper into sections (cells)
 FIREBREAK_CELL = (160, 120)
 FIREBREAK_THICKNESS = 3
+INK_PER_THIRD = 700  # cells of ink in each third of the Archivkeller at least
 
 
 def _furnish(
@@ -470,9 +476,13 @@ def _service_crawl(
         spots = [x for x in range(lo + 30, lo + part - 30) if all(abs(x - a) > 40 for a in avoid)]
         hatch = rng.choice([x for x in spots if abs(x - spawn_x) > 60] or spots)
         c.rect(hatch - 12, floor, hatch + 12, top + 1, mat.AIR)
+        # no ink line (it does not burn) in the door, whichever side it is on
         far = [
             x for x in spots
-            if abs(x - hatch) > 60 and x % FIREBREAK_CELL[0] > 28  # no ink line in its door
+            if abs(x - hatch) > 60 and all(
+                xx % FIREBREAK_CELL[0] >= FIREBREAK_THICKNESS
+                for xx in (x - 2, x - 1, x + wide, x + wide + 1)
+            )
         ]  # fmt: skip
         x = rng.choice(far or spots)  # left inner edge of the cabinet
         c.rect(x - 14, roof - 18, x + wide + 14, roof, mat.AIR)  # a body fits over it
@@ -498,8 +508,23 @@ def _fill_band(
         c.g[y * c.w + BORDER : (y + 1) * c.w - BORDER] = row
     if lump:
         shift = vault_y - vault[1]
-        _restore_lump(c, [(x, y + shift, cell) for x, y, cell in lump if cell != value])
-        state["vault"] = (vault[0], vault_y)
+        vault_x = _vault_column(c, vault[0], vault_y)
+        aside = vault_x - vault[0]
+        _restore_lump(c, [(x + aside, y + shift, cell) for x, y, cell in lump if cell != value])
+        state["vault"] = (vault_x, vault_y)
+
+
+def _vault_column(c: _Cells, x: int, y: int) -> int:
+    """Column for a vault moved to row ``y``: the other edge of the map if it would now lie
+    beside the start with its guardian (playtest 2026-12-23) and there is room over there."""
+    if not c.keep or math.dist((x, y), c.keep[0][:2]) >= VAULT_START_DISTANCE:
+        return x
+    other = c.w - 1 - x
+    near = [(kx, ky, 100) for kx, ky, _r in c.keep[1:]]
+    arena = getattr(c.level, "arena", None)
+    if arena:
+        near.append((arena[0], arena[1], 216))
+    return x if any(math.dist((other, y), (ax, ay)) < r for ax, ay, r in near) else other
 
 
 def _stairs_down(c: _Cells, x: int, y0: int, open_from: int) -> None:
@@ -1785,7 +1810,10 @@ def flood(world: Any, key: str, rng: random.Random, keep: Keep, state: dict[str,
     elif key == "aktenhalde":
         # Archivkeller: ink lakes; Grossraumbuero: stamp pads to drink from
         office = state["storeys"][1][1]
-        _pools(c, rng, office + 40, c.h, _id("tinte"), 8, (6, 10), ground=8)
+        third = c.w // 3  # every part of the cellar gets its lakes, never just splashes
+        for x0 in (0, third, 2 * third):
+            _pools(c, rng, office + 40, c.h, _id("tinte"), 3, (6, 10), x0, x0 + third,
+                   ground=8, min_cells=INK_PER_THIRD)  # fmt: skip
         for x, y, half in state["pads"]:
             c.rect(x - half, y, x + half, y + 4, _id("stempelfarbe"), only={mat.AIR})
     elif key == "glibbria":
@@ -1870,15 +1898,19 @@ def _pools(
     x0: int = 0,
     x1: int | None = None,
     ground: int = 1,
+    min_cells: int = 0,
 ) -> None:
     """Fill ``count`` hollows; ``ground`` is how thick the floor below must be (a pool on a
-    shelf board would just run off)."""
+    shelf board would just run off). More hollows follow until ``min_cells`` are filled."""
     floors = c.floors(x0, y0, c.w if x1 is None else x1, y1, step=5)
     if ground > 1:
         floors = [(x, y) for x, y in floors if c.solid(x, y + ground)]
     rng.shuffle(floors)
-    for x, y in floors[:count]:
-        c.pool(x, y, rng.randint(*depth), liquid)
+    filled = 0
+    for i, (x, y) in enumerate(floors):
+        if i >= count and filled >= min_cells:
+            break
+        filled += c.pool(x, y, rng.randint(*depth), liquid)
 
 
 def _flood_below(c: _Cells, line: int, liquid: int, skip: Any = None) -> None:
