@@ -2689,6 +2689,8 @@ class Run:
             level = replace(level, exit=shaped["exit"])
         if shaped and shaped.get("arena") and level.arena is not None:
             level = replace(level, arena=shaped["arena"])
+        if shaped and shaped.get("vault"):  # moved out of the way of a storey (Aktenhalde)
+            level = replace(level, vault=shaped["vault"])
         if shaped and shaped.get("quest_target"):
             level = replace(level, quest_target=shaped["quest_target"])
         rng = random.Random(self.seed * 7919 + (self.plan.slot if self.multiverse else 0))
@@ -2811,7 +2813,8 @@ class Run:
             if arena and arena != (0, 0, 0, 0):
                 targets.append(((arena[0] + arena[2]) // 2, (arena[1] + arena[3]) // 2))
         if level.quest_giver is not None:
-            targets.append(level.quest_giver)
+            gx, gy = level.quest_giver  # a floor point: aim at the body standing on it, or
+            targets.append((gx, gy - self.player.height // 2 - 2))  # every giver gets a pit
         for target in targets:
             ensure_path(self.world, level.spawn, target)
 
@@ -2844,8 +2847,8 @@ class Run:
             rule=universe.rule if universe.rule in RULE_KEYS else "",
             size=None,  # the run's default size for now; SHAPES sizes come after the playtest
             # galleries from left to right (playtest 2026-12-05); Glibbria's sky of islands
-            # replaces the caves anyway and keeps its start at the top
-            layout="organ" if universe.key == "glibbria" else "seitwaerts",
+            # replaces the caves but takes over the start on the left
+            layout="seitwaerts",
         )
 
     # ------------------------------------------------------------ quests (V13b)
@@ -3199,7 +3202,7 @@ class Run:
         for bubble in self.bubbles:
             bubble.remaining -= dt
             if bubble.speaker == "Klonita":  # her bubble floats along with her
-                bubble.world_x, bubble.world_y = self.klonita.x, self.klonita.y - 10
+                bubble.world_x, bubble.world_y = self.klonita.x, self.klonita.y - 15
         self.bubbles = [b for b in self.bubbles if b.remaining > 0]
         klonita = self.klonita
         if controls.klonita and not self.player.dead:
@@ -3723,7 +3726,7 @@ ABSORB_RADIUS = 260.0  # "Zauber zu Kraft" reaches this far around the player (c
 UNIVERSE_BLOCKS = 5  # loose modules per universe level (playtest: the backpack overflowed)
 # region layout per universe (bible 03), used for region effects on organism-built levels
 UNIVERSE_TOPOLOGY = {
-    "fleischwelt": "vertical", "aktenhalde": "horizontal", "glibbria": "islands",
+    "fleischwelt": "vertical", "aktenhalde": "vertical", "glibbria": "islands",
     "kruemelreich": "top_split", "sporenklub": "vertical", "abtei": "vertical",
 }  # fmt: skip
 

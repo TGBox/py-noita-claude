@@ -14,6 +14,8 @@ from tools.sprites import (
     draw_shaded_rect,
     save_sheet,
 )
+from tools.sprites_large import build_figures
+from tools.sprites_office import STATIONS
 
 # Station dimensions (Bible 07):
 # ws_portal: 40x48
@@ -43,23 +45,6 @@ WATER_RAMP = make_ramp((60, 150, 220))
 COUCH_RAMP = make_ramp((90, 60, 120))
 
 
-def _draw_ws_portal(active: bool = False, frame: int = 0) -> PixelCanvas:
-    c = PixelCanvas(40, 48)
-    pal = UNIVERSE_PALETTES["glibbria"]
-    # Outer stone/metal arch
-    draw_shaded_rect(c, 2, 4, 37, 47, METAL_RAMP)
-    draw_shaded_ellipse(c, 20, 14, 18, 12, BRASS_RAMP)
-    # Portal inner cavity
-    draw_shaded_rect(c, 8, 14, 31, 47, PORTAL_RAMP if active else pal["primary"])
-    draw_shaded_ellipse(c, 20, 18, 12, 10, pal["glow"] if active else pal["secondary"])
-    # Shimmer/pulse
-    if active:
-        pulse_r = (frame % 3) * 2 + 6
-        draw_shaded_ellipse(c, 20, 26, pulse_r, pulse_r + 4, GLOW_RAMP)
-    apply_dark_outline(c)
-    return c
-
-
 def _draw_ws_werkbank(active: bool = False, frame: int = 0) -> PixelCanvas:
     c = PixelCanvas(48, 28)
     # Sturdy wooden workbench tabletop
@@ -75,45 +60,6 @@ def _draw_ws_werkbank(active: bool = False, frame: int = 0) -> PixelCanvas:
         # Spark or light
         c.set_px(24 + frame, 3, (255, 240, 120, 255))
         c.set_px(25 + frame, 4, (255, 180, 50, 255))
-    apply_dark_outline(c)
-    return c
-
-
-def _draw_ws_fabrikator(active: bool = False, frame: int = 0) -> PixelCanvas:
-    c = PixelCanvas(40, 40)
-    # Big smoking industrial casing
-    draw_shaded_rect(c, 4, 10, 35, 39, METAL_RAMP)
-    # Funnel / hopper on top
-    draw_shaded_rect(c, 10, 2, 29, 10, BRASS_RAMP)
-    # Output hatch at the bottom
-    draw_shaded_rect(c, 12, 26, 27, 36, make_ramp((50, 55, 65)))
-    # Indicator lights / smoke
-    c.set_px(8, 14, (240, 50, 50, 255) if not active else (50, 240, 80, 255))
-    c.set_px(8, 18, (240, 200, 50, 255))
-    if active:
-        # Steam / smoke puff from funnel
-        c.set_px(16 + (frame % 2) * 4, 0, (210, 210, 220, 200))
-        c.set_px(18 + (frame % 3) * 2, 1, (230, 230, 240, 220))
-    apply_dark_outline(c)
-    return c
-
-
-def _draw_ws_liege(active: bool = False, frame: int = 0) -> PixelCanvas:
-    c = PixelCanvas(48, 24)
-    # Medical examination couch
-    draw_shaded_rect(c, 4, 6, 43, 14, CLOTH_RAMP)
-    # Pillow / headrest
-    draw_shaded_rect(c, 34, 4, 43, 8, make_ramp((200, 70, 80)))
-    # Metal base and stand legs
-    draw_shaded_rect(c, 8, 14, 12, 23, METAL_RAMP)
-    draw_shaded_rect(c, 35, 14, 39, 23, METAL_RAMP)
-    draw_shaded_rect(c, 10, 18, 37, 21, METAL_RAMP)
-    # Restraint straps or bio-monitors
-    draw_shaded_rect(c, 16, 5, 18, 14, make_ramp((40, 30, 30)))
-    draw_shaded_rect(c, 26, 5, 28, 14, make_ramp((40, 30, 30)))
-    if active:
-        # Glowing bio-fluids or monitor pulse
-        c.set_px(22 + (frame % 4), 8, (120, 240, 180, 255))
     apply_dark_outline(c)
     return c
 
@@ -196,21 +142,6 @@ def _draw_ws_schiessstand(active: bool = False, frame: int = 0) -> PixelCanvas:
     return c
 
 
-def _draw_ws_archiv(active: bool = False, frame: int = 0) -> PixelCanvas:
-    # 24x32 wooden filing cabinet
-    c = PixelCanvas(24, 32)
-    draw_shaded_rect(c, 2, 2, 21, 31, WOOD_RAMP)
-    # 3 Drawer panels with brass handles
-    for dy in (4, 13, 22):
-        draw_shaded_rect(c, 4, dy, 19, dy + 7, make_ramp((110, 70, 35)))
-        draw_shaded_rect(c, 10, dy + 3, 13, dy + 5, BRASS_RAMP)
-    if active:
-        # Top drawer slightly open / papers visible
-        draw_shaded_rect(c, 6, 6, 17, 8, make_ramp((240, 235, 220)))
-    apply_dark_outline(c)
-    return c
-
-
 def _draw_ws_couch(active: bool = False, frame: int = 0) -> PixelCanvas:
     # 40x18 plush couch
     c = PixelCanvas(40, 18)
@@ -279,27 +210,6 @@ def _draw_portal_headquarters(active: bool = False, frame: int = 0) -> PixelCanv
     if active:
         pulse_r = (frame % 3) * 3 + 8
         draw_shaded_ellipse(c, 24, 34, pulse_r, pulse_r + 4, GLOW_RAMP)
-    apply_dark_outline(c)
-    return c
-
-
-def _draw_trainings_attrappe(active: bool = False, frame: int = 0) -> PixelCanvas:
-    # 20x28 straw / wooden dummy on spring stand
-    c = PixelCanvas(20, 28)
-    # Base stand & spring
-    draw_shaded_rect(c, 4, 24, 15, 27, WOOD_RAMP)
-    draw_shaded_rect(c, 8, 19, 11, 24, METAL_RAMP)
-    # Straw torso & dummy target
-    draw_shaded_rect(c, 4, 7, 15, 19, make_ramp((170, 140, 75)))
-    # Head / burlap sack
-    draw_shaded_ellipse(c, 10, 4, 4, 4, make_ramp((180, 150, 85)))
-    # Bullseye on chest
-    c.set_px(10, 13, (240, 40, 40, 255))
-    c.set_px(9, 13, (255, 255, 255, 255))
-    c.set_px(11, 13, (255, 255, 255, 255))
-    if active:
-        # Wobble / hit effect
-        c.set_px(6 + frame, 10, (255, 240, 100, 255))
     apply_dark_outline(c)
     return c
 
@@ -459,24 +369,19 @@ def _draw_gold_statue(active: bool = False, frame: int = 0) -> PixelCanvas:
 
 def build_env_prop_sheets(out_dir: Path = ASSET_ROOT) -> list[Path]:
     """Build umgebung/<key>.{png,json} for stations and environment props (Cards B28..B30)."""
-    produced: list[Path] = []
+    produced = build_figures("umgebung", STATIONS, out_dir)  # what stands in the workshop
 
     # B28..B30 Stations & Destructible Props:
     builders = [
-        ("ws_portal", _draw_ws_portal),
         ("ws_werkbank", _draw_ws_werkbank),
-        ("ws_fabrikator", _draw_ws_fabrikator),
-        ("ws_liege", _draw_ws_liege),
         ("ws_haendler", _draw_ws_haendler),
         ("ws_zapfhahn", _draw_ws_zapfhahn),
         ("ws_automat", _draw_ws_automat),
         ("ws_schiessstand", _draw_ws_schiessstand),
-        ("ws_archiv", _draw_ws_archiv),
         ("ws_couch", _draw_ws_couch),
         ("ws_shredder", _draw_ws_shredder),
         ("ws_well", _draw_ws_well),
         ("portal_headquarters", _draw_portal_headquarters),
-        ("trainings_attrappe", _draw_trainings_attrappe),
         ("explosionsfass", _draw_explosionsfass),
         ("saeure_behaelter", _draw_saeure_behaelter),
         ("magen_zotte", _draw_magen_zotte),

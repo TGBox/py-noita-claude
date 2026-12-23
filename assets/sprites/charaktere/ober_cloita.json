@@ -1,17 +1,17 @@
 {
   "frame_size": [
-    34,
-    34
+    100,
+    96
   ],
   "anchor": [
-    17,
-    31
+    50,
+    94
   ],
   "anims": {
     "idle": {
       "row": 0,
       "frames": 4,
-      "fps": 5.0,
+      "fps": 4.0,
       "loop": true,
       "next_anim": "idle"
     },
@@ -24,15 +24,15 @@
     },
     "windup": {
       "row": 2,
-      "frames": 2,
-      "fps": 8.0,
+      "frames": 3,
+      "fps": 6.0,
       "loop": true,
       "next_anim": "idle"
     },
     "attack": {
       "row": 3,
       "frames": 2,
-      "fps": 10.0,
+      "fps": 8.0,
       "loop": true,
       "next_anim": "idle"
     },
@@ -54,15 +54,15 @@
   "glow": [
     {
       "offset": [
-        17,
-        4
+        50,
+        48
       ],
       "color": [
-        120,
-        235,
-        255
+        180,
+        255,
+        240
       ],
-      "radius": 16
+      "radius": 24
     }
   ]
 }

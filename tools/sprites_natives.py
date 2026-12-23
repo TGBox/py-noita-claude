@@ -2249,6 +2249,97 @@ native("korallenwaechter", (22, 26), CORAL, {
 })
 
 
+COW = {
+    "M": rgb(150, 240, 206), "m": rgb(92, 204, 172), "n": rgb(48, 140, 132),
+    "W": rgb(236, 255, 246), "P": rgb(250, 134, 182), "p": rgb(206, 78, 140),
+    "H": rgb(250, 240, 210), "G": rgb(252, 208, 80), "k": rgb(20, 16, 26),
+}  # fmt: skip
+
+# the quest cow: mint jelly with raspberry patches and a bell
+native("glibberkuh", (28, 20), COW, {
+    "a": (
+        "................H...H...",
+        "...............oHoooHo..",
+        "...oooooooooooooMMMMMoo.",
+        "..oWWMMPPPMMMMMoMWkMMkMo",
+        ".oWMMMPPPPPMMMMoMMMMMMMo",
+        "oooMMMMPPPMMMPPooPPPPPPo",
+        "o.oMMmmmmmmmPPPmoPpPPpPo",
+        "o.ommPPmmmmmmPpmmooooooo",
+        "o.omPPPpmmmmmmmmoGGo....",
+        "...onppnnnnnnnnnoGgo....",
+        "...oMmoPPPoooMmo.oo.....",
+        "...oMmo.p.o.oMmo........",
+        "...onno.....onno........",
+        "...oooo.....oooo........",
+    ),
+    "b": (
+        "................H...H...",
+        "...............oHoooHo..",
+        "....ooooooooooooMMMMMoo.",
+        "...oWWMPPPMMMMMoMWkMMkMo",
+        "ooooMMPPPPPMMMMoMMMMMMMo",
+        "o.oMMMMPPPMMMPPooPPPPPPo",
+        "o.oMmmmmmmmmPPPmoPpPPpPo",
+        ".o.omPPmmmmmmPpmmooooooo",
+        "...oPPPpmmmmmmmmoGGo....",
+        "..onnppnnnnnnnnnnoGo....",
+        ".oMmooPPPooooooMmooo....",
+        ".oMmo..p......oMMmo.....",
+        "onno...........onno.....",
+        "oooo...........oooo.....",
+    ),
+    "c": (
+        "................H...H...",
+        "...............oHoooHo..",
+        "...oooooooooooooMMMMMoo.",
+        "..oWWMMPPPMMMMMoMWkMMkMo",
+        ".oWMMMPPPPPMMMMoMMMMMMMo",
+        "oooMMMMPPPMMMPPooPPPPPPo",
+        ".ooMMmmmmmmmPPPmoPpPPpPo",
+        "o.ommPPmmmmmmPpmmooooooo",
+        "..omPPPpmmmmmmmmGGo.....",
+        "...onppnnnnnnnnoGgo.....",
+        "....oMmoPPooMmo.oo......",
+        ".....oMmpooMmo..........",
+        ".....onnoonno...........",
+        ".....oooooooo...........",
+    ),
+    "w": (
+        "........................",
+        "........................",
+        "...oooooooooooo.........",
+        "..oWWMMPPPMMMMMo.H...H..",
+        ".oWMMMPPPPPMMMMMoHoooHo.",
+        "oooMMMMPPPMMMPPPoMMMMMo.",
+        "o.oMMmmmmmmmPPPmoMkMMkMo",
+        "o.ommPPmmmmmmPpmoMMMMMMo",
+        "o.omPPPpmmmmmmmmooPPPPPo",
+        "...onppnnnnnnnnnooPpPpPo",
+        "...oMmoPPPoooMmooGooooo.",
+        "...oMmo.p.o.oMmoGGo.....",
+        "...onno.....onno.o......",
+        "...oooo.....oooo........",
+    ),
+    "x": (
+        "................H...H...",
+        "...............oHoooHo..",
+        "...oooooooooooooMMMMMoo.",
+        "..oWWMMPPPMMMMMoMWkMMkMo",
+        ".oWMMMPPPPPMMMMoMMMMMMMo",
+        "oooMMMMPPPMMMPPooPPPPPPo",
+        "o.oMMmmmmmmmPPPmoPkkkkPo",
+        "o.ommPPmmmmmmPpmmoPPPPoo",
+        "o.omPPPpmmmmmmmmoGooo...",
+        "...onppnnnnnnnnnoGgo....",
+        "...oMmoPPPoooMmo.oo.....",
+        "...oMmo.p.o.oMmo........",
+        "...onno.....onno........",
+        "...oooo.....oooo........",
+    ),
+}, {"idle": [("a", 0, 0), ("a", 0, 0), ("w", 0, 0), ("w", 0, 0)]})  # it grazes
+
+
 def _repeat_row(key: str, row: int, times: int) -> None:
     """Repeat one row in every pose (taller organ pipes, longer legs)."""
     poses = NATIVES[key].poses

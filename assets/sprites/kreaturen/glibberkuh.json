@@ -1,17 +1,17 @@
 {
   "frame_size": [
-    20,
-    16
+    28,
+    20
   ],
   "anchor": [
-    10,
-    14
+    14,
+    18
   ],
   "anims": {
     "idle": {
       "row": 0,
       "frames": 4,
-      "fps": 3.0,
+      "fps": 1.5,
       "loop": true,
       "next_anim": "idle"
     },

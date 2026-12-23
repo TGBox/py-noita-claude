@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import math
 import random
+from typing import Any
 
 import pygame
 
 from src import materials as mat
 from src import native
 from src.chunks import Chunk
-from src.enemies import Creature
+from src.enemies import MIN_WINDUP, Creature
 from src.flask import CAPACITY as FLASK_CAPACITY
 from src.flask import Flask, ThrownFlask
 from src.loot import Pickup
@@ -38,42 +39,13 @@ from src.projectiles import Projectile
 from src.settings import VIEW_HEIGHT, VIEW_WIDTH
 from src.spells import CATALOG, Block, Category
 from src.sprite_render import SheetCache
+from src.sprites import Animator, SheetMeta
 from src.texture import make_grain
 from src.wand import Wand
 from src.world import World
 
 FIRE_TONES = ((255, 214, 120), (255, 150, 40), (226, 84, 24), (255, 186, 70))
 ACID_TONES = ((140, 196, 40), (156, 214, 52), (124, 180, 34), (170, 222, 70))
-
-# Player sprite (facing right): h hood, f face, e eye, c cloak, d cloak fold, l legs.
-PLAYER_SPRITE = (
-    "..hhhh..",
-    ".hhhhhh.",
-    "hhhhhhhh",
-    "hhffffhh",
-    "hhfffehh",
-    "hhffffhh",
-    ".hhffhh.",
-    ".cccccc.",
-    "cccccccc",
-    "ccdccccc",
-    "ccdcccdc",
-    "ccdcccdc",
-    "cccccccc",
-    "ccdcccdc",
-    ".cccccc.",
-    ".cccccc.",
-    ".ll..ll.",
-    ".ll..ll.",
-)
-SPRITE_COLORS = {
-    "h": (84, 70, 80),
-    "f": (196, 182, 168),
-    "e": (230, 40, 40),
-    "c": (104, 84, 96),
-    "d": (66, 52, 62),
-    "l": (50, 40, 48),
-}
 
 
 class WorldRenderer:
@@ -140,17 +112,6 @@ class WorldRenderer:
             acid = (mat.ACID * VARIANTS + variant) * LIGHT_LEVELS + top
             self.surface.set_palette_at(fire, choice(FIRE_TONES))
             self.surface.set_palette_at(acid, choice(ACID_TONES))
-
-
-def build_player_sprites() -> tuple[pygame.Surface, pygame.Surface]:
-    """Return the player sprite facing right and facing left."""
-    height, width = len(PLAYER_SPRITE), len(PLAYER_SPRITE[0])
-    right = pygame.Surface((width, height), pygame.SRCALPHA)
-    for y, row in enumerate(PLAYER_SPRITE):
-        for x, key in enumerate(row):
-            if key in SPRITE_COLORS:
-                right.set_at((x, y), SPRITE_COLORS[key])
-    return right, pygame.transform.flip(right, True, False)
 
 
 # ------------------------------------------------------------------ entities
@@ -670,6 +631,66 @@ def build_creature_sprites() -> dict[tuple, pygame.Surface]:
     return sprites
 
 
+WALK_SPEED_SHOWN = 4.0  # px/s: slower than this a body counts as standing
+MELEE_SHOWN = 0.25  # seconds the attack pose stays after a bite or blow
+
+
+def creature_animator(creature: Creature, meta: SheetMeta) -> Animator:
+    """The animation and frame a creature shows right now, from its state and its age.
+
+    Wind-up and attack run once from their start (the tell must be readable), idle and
+    walk loop on the creature's own clock, so a group does not move in step."""
+    spec = creature.spec
+    state, elapsed = "", creature.age
+    if spec.stationary and creature.flash > 0:  # the training dummy rocks when it is hit
+        state = "hurt"
+    elif creature.state == "windup":
+        state = "windup"
+        elapsed = max(MIN_WINDUP, spec.windup_time) - creature.state_timer
+    elif creature.state == "recover":
+        state, elapsed = "attack", spec.recover_time - creature.state_timer
+    elif spec.melee_damage and creature.attack_cooldown > spec.melee_cooldown - MELEE_SHOWN:
+        state, elapsed = "attack", spec.melee_cooldown - creature.attack_cooldown
+    elif creature.anim_state != "idle":
+        state = creature.anim_state
+    elif creature.state not in ("idle", ""):
+        state = creature.state  # special poses (flee, burrow_out ...) where a sheet has them
+    if state not in meta.anims:
+        moves = abs(creature.vx) > WALK_SPEED_SHOWN
+        moves = moves or (spec.flying and abs(creature.vy) > WALK_SPEED_SHOWN)
+        state, elapsed = ("walk" if moves and "walk" in meta.anims else "idle"), creature.age
+    animator = Animator(meta, state)
+    anim = meta.anims.get(state)
+    if anim is not None:
+        frame = int(max(0.0, elapsed) * anim.fps)
+        once = state in ("windup", "attack")
+        animator.frame_index = min(frame, anim.frames - 1) if once else frame % anim.frames
+    return animator
+
+
+def player_anim(player: Any) -> str:
+    """Which animation of Cloita's sheet fits what she does."""
+    if not player.on_ground:
+        return "jump" if player.vy < 0 or player.levitating else "fall"
+    return "walk" if abs(player.vx) > WALK_SPEED_SHOWN else "idle"
+
+
+def draw_player(
+    canvas: pygame.Surface, sheet_cache: SheetCache, player: Any, facing_right: bool,
+    cam_x: int, cam_y: int, time: float,
+) -> None:  # fmt: skip
+    """Cloita from her sprite sheet, her feet on the bottom of the body."""
+    from src.sprite_render import blit_frame
+
+    sheet, meta = sheet_cache.get("charaktere", "spielerin")
+    animator = Animator(meta, player_anim(player))
+    animator.update(time % 60.0)
+    blit_frame(
+        canvas, sheet, meta, animator, player.x + player.width / 2, player.y + player.height,
+        cam_x, cam_y, flip_x=not facing_right,
+    )  # fmt: skip
+
+
 def draw_creatures(
     canvas: pygame.Surface,
     sprites: dict[tuple[str, int, bool, bool], pygame.Surface] | None,
@@ -681,7 +702,6 @@ def draw_creatures(
 ) -> None:
     from src.procbody import RIG_LAYOUTS, ProcRig, rig_lift
     from src.sprite_render import blit_frame
-    from src.sprites import Animator
 
     for creature in creatures:
         if visible is not None and id(creature) not in visible:
@@ -702,10 +722,6 @@ def draw_creatures(
             else:
                 flash = 0.0
 
-            anim_state = (
-                getattr(creature, "anim_state", None) or getattr(creature, "state", None) or "idle"
-            )
-
             # Boss with multi-part rig
             if key in RIG_LAYOUTS:
                 rig = getattr(creature, "rig", None)
@@ -720,8 +736,7 @@ def draw_creatures(
                 ):
                     category = _rig_category(sheet_cache, sheet_name)
                     sheet, meta = sheet_cache.get(category, sheet_name)
-                    st = anim_state if anim_state in meta.anims else "idle"
-                    anim = Animator(meta, st)
+                    anim = creature_animator(creature, meta)
                     blit_frame(
                         canvas,
                         sheet,
@@ -736,8 +751,7 @@ def draw_creatures(
                     )
             else:
                 sheet, meta = sheet_cache.get(_sheet_category(creature, sheet_cache), key)
-                st = anim_state if anim_state in meta.anims else "idle"
-                anim = Animator(meta, st)
+                anim = creature_animator(creature, meta)
                 blit_frame(
                     canvas,
                     sheet,

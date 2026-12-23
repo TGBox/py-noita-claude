@@ -1,27 +1,47 @@
 {
   "frame_size": [
-    20,
-    28
+    34,
+    38
   ],
   "anchor": [
-    10,
-    14
+    17,
+    36
   ],
   "anims": {
     "idle": {
       "row": 0,
       "frames": 2,
-      "fps": 8.0,
+      "fps": 4.0,
       "loop": true,
       "next_anim": "idle"
     },
     "use": {
       "row": 1,
       "frames": 3,
+      "fps": 7.0,
+      "loop": true,
+      "next_anim": "idle"
+    },
+    "hurt": {
+      "row": 2,
+      "frames": 3,
       "fps": 8.0,
       "loop": true,
       "next_anim": "idle"
     }
   },
-  "glow": []
+  "glow": [
+    {
+      "offset": [
+        17,
+        19
+      ],
+      "color": [
+        252,
+        212,
+        84
+      ],
+      "radius": 8
+    }
+  ]
 }

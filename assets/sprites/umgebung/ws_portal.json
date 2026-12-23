@@ -1,27 +1,40 @@
 {
   "frame_size": [
-    40,
-    48
+    50,
+    58
   ],
   "anchor": [
-    20,
-    24
+    25,
+    56
   ],
   "anims": {
     "idle": {
       "row": 0,
-      "frames": 2,
-      "fps": 8.0,
+      "frames": 4,
+      "fps": 4.0,
       "loop": true,
       "next_anim": "idle"
     },
     "use": {
       "row": 1,
-      "frames": 3,
-      "fps": 8.0,
+      "frames": 4,
+      "fps": 7.0,
       "loop": true,
       "next_anim": "idle"
     }
   },
-  "glow": []
+  "glow": [
+    {
+      "offset": [
+        25,
+        29
+      ],
+      "color": [
+        206,
+        120,
+        246
+      ],
+      "radius": 26
+    }
+  ]
 }

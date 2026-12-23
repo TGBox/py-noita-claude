@@ -680,7 +680,11 @@ def test_g26_universes_have_their_signature_terrain() -> None:
             assert share(w, ("air",), 0, top, W, floor) > 0.4, "kitchen strip"
             assert share(w, ("fliese",), 0, H // 10, W, top - 50) > 0.5, "tiled kitchen wall"
         elif key == "sporenklub":
-            assert share(w, ("air",), W // 3, H * 2 // 5, W * 2 // 3, H // 2) > 0.8, "dance floor"
+            # no open hall any more: a low club strip, open but full of speaker towers
+            floor = H // 2 + int(H * 0.13) // 2
+            club = (0, floor - features.CLUB_HIGH, W, floor)
+            assert 0.6 < share(w, ("air",), *club) < 0.95, "club strip"
+            assert share(w, ("pilzhut",), *club) > 0.04, "speaker towers, bars, stage"
             assert share(w, ("neonsaft",), 0, 0, W, H, 2) > 0.0002, "glowing neon juice"
         elif key == "abtei":
             assert share(w, ("water",), 0, H // 2, W, H) > 0.25, "flooded nave and crypt"

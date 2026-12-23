@@ -37,7 +37,6 @@ from src.projectiles import Blast
 from src.rendering import (
     WorldRenderer,
     build_creature_sprites,
-    build_player_sprites,
     draw_augmentation,
     draw_border_zone,
     draw_chunks,
@@ -45,6 +44,7 @@ from src.rendering import (
     draw_droplets,
     draw_exit,
     draw_pickups,
+    draw_player,
     draw_pressure_plates,
     draw_projectiles,
     draw_status,
@@ -190,7 +190,6 @@ class Game:
         self.run.sync_excluded_blocks()
         self.run.on_generate = self._draw_loading
         self.renderer = WorldRenderer(self.run.world, VIEW_WIDTH, VIEW_HEIGHT)
-        self.sprite_right, self.sprite_left = build_player_sprites()
         self.creature_sprites = build_creature_sprites()
         from src.sprite_render import SheetCache
 
@@ -1383,6 +1382,7 @@ class Game:
                 # the sprite itself is drawn by _draw_station_sprites onto the canvas
 
                 if is_player_here:
+                    y0 = min(y0, y1 - meta.frame_size[1])  # the name stands above the sprite
                     left = vp.offset_x + (x0 - cam_x) * vp.scale
                     top = vp.offset_y + (y0 - cam_y) * vp.scale
                     rect = pygame.Rect(
@@ -1558,8 +1558,10 @@ class Game:
                     sprite, (player.x - cam_x - 1, player.y + player.height - 6 - cam_y)
                 )
             else:
-                sprite = self.sprite_right if facing_right else self.sprite_left
-                self.canvas.blit(sprite, (player.x - cam_x, player.y - cam_y))
+                draw_player(
+                    self.canvas, self.sheet_cache, player, facing_right, cam_x, cam_y,
+                    self.clock_time,
+                )  # fmt: skip
                 sx, sy = run.shoulder((float(target[0]), float(target[1])))
                 angle = math.atan2(target[1] - sy, target[0] - sx)
                 draw_augmentation(self.canvas, (sx - cam_x, sy - cam_y), angle, run.inventory.wand)
